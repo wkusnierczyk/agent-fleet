@@ -1,10 +1,13 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Correlator } from '../core/correlator.ts';
 import { databasePath, endpointPath } from '../paths.ts';
 import type { HookEvent } from '../providers/claude/hook-event.ts';
+import { ProcessFiles } from '../providers/claude/process-files.ts';
 import { hookSignal } from '../providers/claude/signals.ts';
+import { TranscriptWatcher } from '../providers/claude/transcript-watcher.ts';
 import { Store } from '../store/store.ts';
 import { createApp } from './app.ts';
 import { WorkQueue } from './queue.ts';
@@ -12,8 +15,8 @@ import { loadToken } from './token.ts';
 
 export const defaultPort = 4711;
 
-/** How often sessions are checked for a process that is gone. */
-const sweepEveryMs = 2000;
+/** How often the running processes are looked at. */
+const pollEveryMs = 1000;
 
 const loopback = new Set(['127.0.0.1', '::1']);
 
@@ -22,6 +25,8 @@ export interface DaemonOptions {
   /** 0 picks a free port. */
   port?: number;
   host?: string;
+  /** The Claude config directory whose sessions to follow; none when left out. */
+  claudeDir?: string;
   log?: (message: string) => void;
   /** In tests: stands in for the processing of a hook event. */
   process?: (event: HookEvent) => void;
@@ -85,9 +90,20 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   writeFileSync(endpointPath(home), `${JSON.stringify(endpoint)}\n`, { mode: 0o600 });
   log(`listening on ${url}`);
 
-  const sweep = () => correlator.sweep(Date.now());
-  queue.add(sweep);
-  const sweeper = setInterval(() => queue.add(sweep), sweepEveryMs);
+  const { claudeDir } = options;
+  const processes = claudeDir
+    ? new ProcessFiles(join(claudeDir, 'sessions'), correlator, options.processExists)
+    : null;
+  const transcripts = claudeDir
+    ? new TranscriptWatcher({ store, correlator, log, root: join(claudeDir, 'projects') })
+    : null;
+  const poll = () => {
+    processes?.poll();
+    correlator.sweep(Date.now());
+  };
+  queue.add(poll);
+  const poller = setInterval(() => queue.add(poll), pollEveryMs);
+  transcripts?.start();
 
   return {
     url,
@@ -95,7 +111,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     store,
     settled: () => queue.drained(),
     async stop() {
-      clearInterval(sweeper);
+      clearInterval(poller);
+      await transcripts?.stop();
       await new Promise((resolve) => {
         server.close(resolve);
         if ('closeAllConnections' in server) server.closeAllConnections();

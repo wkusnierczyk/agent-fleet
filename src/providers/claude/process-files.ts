@@ -1,0 +1,97 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type Correlator, processExists } from '../../core/correlator.ts';
+import type { Signal } from '../../core/session-state.ts';
+
+/** With the running sessions listed, one that is not listed and says nothing for this long is over. */
+const unlistedMs = 10 * 60 * 1000;
+
+interface Entry {
+  pid: number;
+  sessionId: string;
+  cwd: string | null;
+  status: string | null;
+  waitingFor: string | null;
+  statusAt: number;
+}
+
+function readEntry(path: string): Entry | null {
+  try {
+    const file = JSON.parse(readFileSync(path, 'utf8'));
+    const { pid, sessionId, cwd, status, waitingFor, statusUpdatedAt, updatedAt, startedAt } = file;
+    const statusAt = statusUpdatedAt ?? updatedAt ?? startedAt;
+    if (!Number.isSafeInteger(pid) || typeof sessionId !== 'string' || typeof statusAt !== 'number')
+      return null;
+    const text = (value: unknown) => (typeof value === 'string' ? value : null);
+    return { pid, sessionId, cwd: text(cwd), status: text(status), waitingFor: text(waitingFor), statusAt };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The files Claude Code keeps per running process, `<config>/sessions/<pid>.json`: which session the
+ * process holds, and whether it is busy. They tie a session started before the hooks were installed to
+ * its process, and show a permission prompt being answered, which no hook does. The format is not
+ * documented: what is missing or unfamiliar is passed over. The other files there are Claude Code's
+ * own keys and are never opened.
+ */
+export class ProcessFiles {
+  readonly #directory: string;
+  readonly #correlator: Correlator;
+  readonly #exists: (pid: number) => boolean;
+  readonly #last = new Map<number, Entry>();
+
+  constructor(directory: string, correlator: Correlator, exists: (pid: number) => boolean = processExists) {
+    this.#directory = directory;
+    this.#correlator = correlator;
+    this.#exists = exists;
+  }
+
+  /** Reads the files and reports what changed since the last time. */
+  poll(): void {
+    let names: string[];
+    try {
+      names = readdirSync(this.#directory).filter((name) => /^\d+\.json$/.test(name));
+    } catch {
+      return;
+    }
+    const listed = new Set<number>();
+    for (const name of names) {
+      const entry = readEntry(join(this.#directory, name));
+      if (!entry || !this.#exists(entry.pid)) continue;
+      listed.add(entry.pid);
+      const last = this.#last.get(entry.pid);
+      this.#last.set(entry.pid, entry);
+      const same = last?.sessionId === entry.sessionId;
+      if (same && last.status === entry.status && last.statusAt === entry.statusAt) continue;
+      this.#correlator.signal({
+        sessionId: entry.sessionId,
+        provider: 'claude',
+        at: entry.statusAt,
+        pid: entry.pid,
+        cwd: entry.cwd,
+        ...this.#classify(entry, same ? last : undefined),
+      });
+    }
+    for (const pid of this.#last.keys()) if (!listed.has(pid)) this.#last.delete(pid);
+    if (listed.size > 0) this.#correlator.silentMs = unlistedMs;
+  }
+
+  #classify(entry: Entry, last: Entry | undefined): Pick<Signal, 'kind' | 'reason'> {
+    switch (entry.status) {
+      case 'busy':
+        // Seen to wait, and busy again: the question was answered.
+        return { kind: last?.status === 'waiting' ? 'prompted' : 'busy' };
+      case 'idle':
+        return { kind: 'finished' };
+      case 'waiting':
+        return {
+          kind: 'waiting',
+          reason: /permission|approv/i.test(entry.waitingFor ?? '') ? 'permission_prompt' : 'question',
+        };
+      default:
+        return { kind: 'note' };
+    }
+  }
+}

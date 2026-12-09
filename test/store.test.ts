@@ -33,9 +33,10 @@ const allowed: Record<string, string[]> = {
     'waiting_agent_id',
   ],
   session_events: ['id', 'session_id', 'at', 'name', 'detail'],
+  transcripts: ['path', 'inode', 'offset', 'parser'],
   usage_samples: [
-    'session_id',
     'request_id',
+    'session_id',
     'at',
     'model',
     'agent_id',
@@ -129,6 +130,18 @@ test('a request reported again counts once, at its largest', () => {
   store.recordUsage(usage({ output: 50 }));
   store.recordUsage(usage({ output: 7, agentId: 'a1' }));
   expect(store.sessions()[0]?.tokens).toEqual({ input: 1, output: 50, cacheRead: 3, cacheWrite: 4 });
+});
+
+test('a request repeated in a fork of the session stays with the original', () => {
+  const store = new Store(':memory:');
+  store.insertSession(session({ id: 's1' }));
+  store.insertSession(session({ id: 'fork' }));
+  store.recordUsage(usage());
+  store.recordUsage(usage({ sessionId: 'fork' }));
+  expect(Object.fromEntries(store.sessions().map((s) => [s.id, s.tokens.output]))).toEqual({
+    s1: 2,
+    fork: 0,
+  });
 });
 
 test('events are kept in order of time', () => {
