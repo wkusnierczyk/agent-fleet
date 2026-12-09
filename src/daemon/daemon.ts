@@ -1,14 +1,19 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
+import { Correlator } from '../core/correlator.ts';
 import { databasePath, endpointPath } from '../paths.ts';
 import type { HookEvent } from '../providers/claude/hook-event.ts';
+import { hookSignal } from '../providers/claude/signals.ts';
 import { Store } from '../store/store.ts';
 import { createApp } from './app.ts';
 import { WorkQueue } from './queue.ts';
 import { loadToken } from './token.ts';
 
 export const defaultPort = 4711;
+
+/** How often sessions are checked for a process that is gone. */
+const sweepEveryMs = 2000;
 
 const loopback = new Set(['127.0.0.1', '::1']);
 
@@ -18,8 +23,10 @@ export interface DaemonOptions {
   port?: number;
   host?: string;
   log?: (message: string) => void;
-  /** Processes a hook event, after the hook has its reply. */
-  process?: (store: Store, event: HookEvent) => void;
+  /** In tests: stands in for the processing of a hook event. */
+  process?: (event: HookEvent) => void;
+  /** In tests: stands in for the check that a process exists. */
+  processExists?: (pid: number) => boolean;
 }
 
 export interface Daemon {
@@ -46,13 +53,20 @@ export function readEndpoint(home: string): Endpoint | null {
 }
 
 export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
-  const { home, port = defaultPort, host = '127.0.0.1', log = () => {}, process: work = () => {} } = options;
+  const { home, port = defaultPort, host = '127.0.0.1', log = () => {} } = options;
   if (!loopback.has(host)) throw new Error(`The daemon listens on loopback only, not on ${host}.`);
 
   const token = loadToken(home);
   const store = new Store(databasePath(home));
   const queue = new WorkQueue((error) => log(`event not processed: ${error}`));
-  const app = createApp({ token, queue, onHook: (event) => work(store, event) });
+  const correlator = new Correlator(store, options.processExists);
+  const takeHook = (event: HookEvent) =>
+    store.transaction(() => {
+      correlator.signal(hookSignal(event));
+      const { sessionId, at, name, detail } = event;
+      store.addEvent({ sessionId, at, name, detail });
+    });
+  const app = createApp({ token, queue, onHook: options.process ?? takeHook });
 
   const server = serve({ fetch: app.fetch, port, hostname: host });
   try {
@@ -71,12 +85,17 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   writeFileSync(endpointPath(home), `${JSON.stringify(endpoint)}\n`, { mode: 0o600 });
   log(`listening on ${url}`);
 
+  const sweep = () => correlator.sweep(Date.now());
+  queue.add(sweep);
+  const sweeper = setInterval(() => queue.add(sweep), sweepEveryMs);
+
   return {
     url,
     token,
     store,
     settled: () => queue.drained(),
     async stop() {
+      clearInterval(sweeper);
       await new Promise((resolve) => {
         server.close(resolve);
         if ('closeAllConnections' in server) server.closeAllConnections();

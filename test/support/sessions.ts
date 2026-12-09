@@ -6,6 +6,7 @@ export const session = (over: Partial<Session> = {}): Session => ({
   state: 'idle',
   stateAt: 1000,
   waitingFor: null,
+  waitingAgentId: null,
   cwd: '/work/app',
   branch: 'main',
   transcriptPath: null,
