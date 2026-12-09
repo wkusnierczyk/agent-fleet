@@ -5,6 +5,8 @@ export type SignalKind =
   | 'started'
   /** A turn began. */
   | 'prompted'
+  /** The session is busy now. Unlike `activity`, it is never a late arrival from an ended turn. */
+  | 'busy'
   /** A tool call is about to run. */
   | 'activity'
   /** Every tool call of a batch has its result, so no question about one is open any more. */
@@ -69,6 +71,8 @@ function next(session: Session, signal: Signal): Condition {
       return plain('ended');
     case 'prompted':
       return plain('working');
+    case 'busy':
+      return isAsking(session) ? stay : plain('working');
     case 'started':
       // A compaction "starts" the session again in the middle of a turn.
       return session.state === 'ended' ? plain('idle') : stay;
@@ -95,6 +99,7 @@ function next(session: Session, signal: Signal): Condition {
 const initial: Record<SignalKind, SessionState> = {
   started: 'idle',
   prompted: 'working',
+  busy: 'working',
   activity: 'working',
   batch: 'working',
   waiting: 'waiting',

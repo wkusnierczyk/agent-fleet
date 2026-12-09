@@ -1,7 +1,14 @@
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
-import type { Session, SessionEvent, SessionPatch, SessionSummary, UsageSample } from '../model.ts';
+import type {
+  Session,
+  SessionEvent,
+  SessionPatch,
+  SessionSummary,
+  TranscriptPosition,
+  UsageSample,
+} from '../model.ts';
 import { migrations } from './migrations.ts';
 
 const sessionColumns = {
@@ -131,7 +138,7 @@ export class Store {
       .prepare(
         `INSERT INTO usage_samples (session_id, request_id, at, model, agent_id, input, output, cache_read, cache_write)
          VALUES (@sessionId, @requestId, @at, @model, @agentId, @input, @output, @cacheRead, @cacheWrite)
-         ON CONFLICT (session_id, request_id) DO UPDATE SET
+         ON CONFLICT (request_id) DO UPDATE SET
            at = min(at, excluded.at),
            model = coalesce(model, excluded.model),
            agent_id = coalesce(agent_id, excluded.agent_id),
@@ -141,5 +148,21 @@ export class Store {
            cache_write = max(cache_write, excluded.cache_write)`,
       )
       .run(sample);
+  }
+
+  transcriptPosition(path: string): TranscriptPosition | undefined {
+    return this.db
+      .prepare<[string], TranscriptPosition>(
+        'SELECT path, inode, offset, parser FROM transcripts WHERE path = ?',
+      )
+      .get(path);
+  }
+
+  setTranscriptPosition(position: TranscriptPosition): void {
+    this.db
+      .prepare(
+        'INSERT OR REPLACE INTO transcripts (path, inode, offset, parser) VALUES (@path, @inode, @offset, @parser)',
+      )
+      .run(position);
   }
 }

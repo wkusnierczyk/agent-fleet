@@ -21,6 +21,8 @@ const keepEventsMs = 30 * 24 * 60 * 60 * 1000;
 export class Correlator {
   readonly #store: Store;
   readonly #exists: (pid: number) => boolean;
+  /** Lowered where a source lists the running sessions, so that one it does not list is soon seen to be over. */
+  silentMs = silentSessionMs;
 
   constructor(store: Store, exists: (pid: number) => boolean = processExists) {
     this.#store = store;
@@ -42,11 +44,11 @@ export class Correlator {
 
   /**
    * Ends the sessions that stopped without saying so: the process is gone, or there is none on record
-   * and nothing was heard for `silentSessionMs`.
+   * and nothing was heard for `silentMs`.
    */
   sweep(now: number): void {
     for (const { id, pid, lastActivityAt } of this.#store.sessions()) {
-      const gone = pid === null ? now - lastActivityAt > silentSessionMs : !this.#exists(pid);
+      const gone = pid === null ? now - lastActivityAt > this.silentMs : !this.#exists(pid);
       if (!gone) continue;
       const at = pid === null ? lastActivityAt : now;
       this.#store.updateSession({

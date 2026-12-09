@@ -56,3 +56,12 @@ export interface UsageSample extends TokenCounts {
 export interface SessionSummary extends Session {
   tokens: TokenCounts;
 }
+
+/** How far a transcript has been read. */
+export interface TranscriptPosition {
+  path: string;
+  inode: number;
+  offset: number;
+  /** The parser's version; a newer parser reads the file again. */
+  parser: number;
+}
