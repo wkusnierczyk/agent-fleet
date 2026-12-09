@@ -7,3 +7,5 @@ export function fleetHome(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export const databasePath = (home: string): string => join(home, 'fleet.db');
+export const tokenPath = (home: string): string => join(home, 'token');
+export const endpointPath = (home: string): string => join(home, 'daemon.json');
