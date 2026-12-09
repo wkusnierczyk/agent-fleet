@@ -1,0 +1,9 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+/** The console's own directory. Everything it writes is under it, except its hooks block in an agent's settings. */
+export function fleetHome(env: NodeJS.ProcessEnv = process.env): string {
+  return env.AGENT_FLEET_HOME || join(homedir(), '.agent-fleet');
+}
+
+export const databasePath = (home: string): string => join(home, 'fleet.db');
