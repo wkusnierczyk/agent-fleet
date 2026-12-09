@@ -40,7 +40,7 @@ describe('the hook receiver', () => {
   test('replies at once, with nothing to change, and processes afterwards in order', async () => {
     const seen: string[] = [];
     const daemon = await testDaemon({
-      process: (_, event) => {
+      process: (event) => {
         block(120);
         seen.push(event.name);
       },
@@ -55,7 +55,7 @@ describe('the hook receiver', () => {
 
   test.each([null, 'wrong', ''])('refuses the token %j and processes nothing', async (token) => {
     const seen: HookEvent[] = [];
-    const daemon = await testDaemon({ process: (_, event) => seen.push(event) });
+    const daemon = await testDaemon({ process: (event) => seen.push(event) });
     expect((await post(daemon, '/hooks/claude', hook('Stop'), token)).status).toBe(401);
     await daemon.settled();
     expect(seen).toEqual([]);
@@ -63,7 +63,7 @@ describe('the hook receiver', () => {
 
   test('takes an event it does not know, and refuses what is no event', async () => {
     const seen: HookEvent[] = [];
-    const daemon = await testDaemon({ process: (_, event) => seen.push(event) });
+    const daemon = await testDaemon({ process: (event) => seen.push(event) });
     expect((await post(daemon, '/hooks/claude', hook('Invented'))).status).toBe(200);
     expect((await post(daemon, '/hooks/claude', { hello: 1 })).status).toBe(400);
     expect((await post(daemon, '/hooks/claude', 'not json')).status).toBe(400);
@@ -76,7 +76,7 @@ describe('the hook receiver', () => {
     const logged: string[] = [];
     const daemon = await testDaemon({
       log: (line) => logged.push(line),
-      process: (_, event) => {
+      process: (event) => {
         if (event.name === 'Bad') throw new Error('no');
         seen.push(event.name);
       },

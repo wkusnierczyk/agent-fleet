@@ -9,6 +9,7 @@ const sessionColumns = {
   state: 'state',
   stateAt: 'state_at',
   waitingFor: 'waiting_for',
+  waitingAgentId: 'waiting_agent_id',
   cwd: 'cwd',
   branch: 'branch',
   transcriptPath: 'transcript_path',
@@ -106,6 +107,11 @@ export class Store {
         'INSERT INTO session_events (session_id, at, name, detail) VALUES (@sessionId, @at, @name, @detail)',
       )
       .run(event);
+  }
+
+  /** Forgets events older than `before`. */
+  pruneEvents(before: number): void {
+    this.db.prepare('DELETE FROM session_events WHERE at < ?').run(before);
   }
 
   events(sessionId: string): SessionEvent[] {

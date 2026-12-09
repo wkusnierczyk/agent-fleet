@@ -11,6 +11,8 @@ export interface Session {
   stateAt: number;
   /** Why it waits, e.g. `permission_prompt`; set only while waiting. */
   waitingFor: string | null;
+  /** The subagent that waits; null when it is the session's own conversation. */
+  waitingAgentId: string | null;
   cwd: string | null;
   branch: string | null;
   transcriptPath: string | null;

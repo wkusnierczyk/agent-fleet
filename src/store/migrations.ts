@@ -47,4 +47,8 @@ export const migrations: readonly string[] = [
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX usage_samples_by_time ON usage_samples (at);
   `,
+  // The subagent whose question is open, when it is not the session's own.
+  `
+  ALTER TABLE sessions ADD COLUMN waiting_agent_id TEXT;
+  `,
 ];

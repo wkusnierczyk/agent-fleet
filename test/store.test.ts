@@ -30,6 +30,7 @@ const allowed: Record<string, string[]> = {
     'last_activity_at',
     'ended_at',
     'end_reason',
+    'waiting_agent_id',
   ],
   session_events: ['id', 'session_id', 'at', 'name', 'detail'],
   usage_samples: [
