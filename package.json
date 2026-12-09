@@ -29,8 +29,10 @@
     "check": "npm run types && npm run lint && npm run build && npm test"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.11",
     "better-sqlite3": "^13.2.0",
-    "commander": "^15.1.0"
+    "commander": "^15.1.0",
+    "hono": "^5.0.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
