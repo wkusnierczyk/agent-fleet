@@ -29,10 +29,12 @@
     "check": "npm run types && npm run lint && npm run build && npm test"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "commander": "^15.1.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.7",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
