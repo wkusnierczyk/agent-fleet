@@ -15,6 +15,20 @@ const settleMs = 3000;
 
 const stopReason = 'Interrupted from the agent-fleet console.';
 
+/** The calls of one message are announced one by one; this long after the first, the last has been. */
+const sameMessageMs = 5000;
+
+/** The reply that ends a turn. */
+function halt(event: string): object {
+  const denied = { permissionDecision: 'deny', permissionDecisionReason: stopReason };
+  // `continue` alone would still let the call run.
+  return {
+    continue: false,
+    stopReason,
+    ...(event === 'PreToolUse' && { hookSpecificOutput: { hookEventName: event, ...denied } }),
+  };
+}
+
 interface Waiting {
   action: Action;
   text: string;
@@ -31,6 +45,8 @@ interface Waiting {
 export class HookReplies implements Replies {
   readonly #store: Store;
   readonly #waiting = new Map<string, Waiting[]>();
+  /** When each session's turn was ended here, until its next one. */
+  readonly #ended = new Map<string, number>();
 
   constructor(store: Store) {
     this.#store = store;
@@ -51,30 +67,36 @@ export class HookReplies implements Replies {
     now: number,
   ): { body: object; halted: boolean } {
     const none = { body: {}, halted: false };
+    const own = event.agentId === null;
+    if (own && (event.name === 'UserPromptSubmit' || event.name === 'SessionStart')) {
+      // A new turn: what was to end the one before has nothing left to end. A stop still stands.
+      this.#ended.delete(event.sessionId);
+      this.#finishAll(event.sessionId, 'interrupt', 'The turn ended by itself.', now);
+      return none;
+    }
+    const calls = event.name === 'PreToolUse' || event.name === 'PostToolBatch';
+    // The model can call several tools at once. Each call has to be denied, or it runs.
+    const endedAt = this.#ended.get(event.sessionId);
+    if (own && calls && endedAt !== undefined && now - endedAt < sameMessageMs) {
+      return { body: halt(event.name), halted: true };
+    }
+
     const entries = this.#waiting.get(event.sessionId);
     if (!entries) return none;
-    const own = event.agentId === null;
     const halting = entries.find(({ action }) => action.operation !== 'message');
-
-    if (event.name === 'PreToolUse' || event.name === 'PostToolBatch') {
-      // To a subagent's event the reply ends that subagent alone. That is right for a stop, on the way
-      // to the end of the session; an interrupt waits for the session's own next event.
-      if (halting && (own || halting.action.operation === 'stop')) {
-        if (own) this.#finish(event.sessionId, halting, 'done', null, now);
-        const denied = { permissionDecision: 'deny', permissionDecisionReason: stopReason };
-        const body = {
-          continue: false,
-          stopReason,
-          // `continue` alone would still let this one call run.
-          ...(event.name === 'PreToolUse' && {
-            hookSpecificOutput: { hookEventName: event.name, ...denied },
-          }),
-        };
-        return { body, halted: own };
+    // To a subagent's event the reply ends that subagent alone. That is right for a stop, on the way to
+    // the end of the session; an interrupt waits for the session's own next event.
+    if (halting && calls && (own || halting.action.operation === 'stop')) {
+      if (own) {
+        this.#ended.set(event.sessionId, now);
+        this.#finishAll(event.sessionId, 'interrupt', null, now);
+        this.#finishAll(event.sessionId, 'stop', null, now);
       }
+      return { body: halt(event.name), halted: own };
     }
     if (own && event.name === 'Stop' && halting) {
-      this.#finish(event.sessionId, halting, 'done', 'The turn ended by itself.', now);
+      this.#finishAll(event.sessionId, 'interrupt', 'The turn ended by itself.', now);
+      this.#finishAll(event.sessionId, 'stop', null, now);
       return none;
     }
     if (own && (event.name === 'PostToolBatch' || event.name === 'Stop')) {
@@ -95,8 +117,16 @@ export class HookReplies implements Replies {
     return none;
   }
 
+  /** Closes every interrupt, or every stop, that waits: one end of the turn is the end for all. */
+  #finishAll(sessionId: string, operation: Operation, reason: string | null, now: number): void {
+    for (const entry of [...(this.#waiting.get(sessionId) ?? [])]) {
+      if (entry.action.operation === operation) this.#finish(sessionId, entry, 'done', reason, now);
+    }
+  }
+
   /** Closes what can no longer be answered, or has waited long enough. */
   sweep(now: number): void {
+    for (const [sessionId, at] of this.#ended) if (now - at >= sameMessageMs) this.#ended.delete(sessionId);
     for (const [sessionId, entries] of this.#waiting) {
       const session = this.#store.session(sessionId);
       for (const entry of [...entries]) {
