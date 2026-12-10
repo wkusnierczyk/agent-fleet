@@ -12,6 +12,7 @@ import type { Changes } from './changes.ts';
 import type { WorkQueue } from './queue.ts';
 import { eventRoutes } from './routes/events.ts';
 import { projectRoutes } from './routes/projects.ts';
+import { sessionRoutes } from './routes/sessions.ts';
 import { usageRoutes } from './routes/usage.ts';
 
 export interface AppOptions {
@@ -52,11 +53,10 @@ export function createApp({
 
   app.get('/api/health', (c) => c.json({ name: 'agent-fleet', version }));
 
-  app.get('/api/sessions', (c) => c.json(store.sessions({ ended: c.req.query('ended') === '1' })));
-
   app.route('/api', eventRoutes(changes));
   app.route('/api', projectRoutes(store, now));
 
+  app.route('/api', sessionRoutes(store));
   app.route('/api', usageRoutes(store, now));
 
   app.get('/api/limits', (c) => c.json([limits.status(now())]));

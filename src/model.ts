@@ -219,3 +219,36 @@ export interface ProjectWork {
   })[];
   repos: RepoStatus[];
 }
+
+export type AgentState = 'working' | 'idle' | 'ended';
+
+/** A subagent or teammate inside a session. */
+export interface Agent {
+  sessionId: string;
+  id: string;
+  /** What it is, such as `Explore`; null until somebody says. */
+  kind: string | null;
+  state: AgentState;
+  startedAt: number;
+  lastActivityAt: number;
+}
+
+export type TaskState = 'open' | 'working' | 'done';
+
+/** An entry of a session's own task list. */
+export interface Task {
+  sessionId: string;
+  id: string;
+  title: string | null;
+  state: TaskState;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Something learned of what is inside a session, from a hook or a transcript. */
+export type Finding =
+  | { type: 'agent'; at: number; id: string; kind: string | null; state: AgentState }
+  | { type: 'task'; at: number; id: string; title: string | null; state: TaskState | 'deleted' | null };
+
+/** Whose records to list. */
+export type Scope = { sessionId: string } | { projectId: number };

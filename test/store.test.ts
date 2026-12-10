@@ -54,6 +54,8 @@ const allowed: Record<string, string[]> = {
   project_repos: ['key', 'project_id'],
   workspaces: ['path', 'key', 'git', 'root', 'remote', 'branch', 'worktree', 'project_id'],
   session_events: ['id', 'session_id', 'at', 'name', 'detail'],
+  agents: ['session_id', 'id', 'kind', 'state', 'started_at', 'last_activity_at'],
+  tasks: ['session_id', 'id', 'title', 'state', 'created_at', 'updated_at'], // the title is the task's subject line
   limit_readings: ['provider', 'window', 'at', 'used', 'resets_at'],
   transcripts: ['path', 'inode', 'offset', 'parser'],
   usage_samples: [
