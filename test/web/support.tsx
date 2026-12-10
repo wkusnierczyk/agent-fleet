@@ -38,7 +38,13 @@ export const summary = (over: Partial<SessionSummary> = {}): SessionSummary => (
 export const card = (over: Partial<ProjectCard> = {}): ProjectCard => ({
   ...{ id: 1, name: 'App', status: 'planned', setStatus: 'planned', notes: '', createdAt: 0, repos: [] },
   ...{ issueLabel: null, issueMilestone: null, hint: null, sessions: [], lastActivityAt: null, today: null },
-  ...{ openIssues: 0, openPrs: 0, checks: { passing: 0, failing: 0, pending: 0 }, workError: null },
+  ...{
+    openIssues: 0,
+    openPrs: 0,
+    checks: { passing: 0, failing: 0, pending: 0 },
+    workError: null,
+    resumable: 0,
+  },
   ...over,
 });
 

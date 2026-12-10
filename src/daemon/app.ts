@@ -4,6 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Dispatcher } from '../control/dispatcher.ts';
+import type { Parking } from '../control/parking.ts';
 import type { Limits } from '../core/limits.ts';
 import type { UsageSample } from '../model.ts';
 import { type HookEvent, readHookEvent } from '../providers/claude/hook-event.ts';
@@ -26,6 +27,7 @@ export interface AppOptions {
   store: Store;
   limits: Limits;
   dispatcher: Dispatcher;
+  parking: Parking;
   changes: Changes;
   /** Where the work goes that a request leaves for after its reply. */
   queue: WorkQueue;
@@ -60,6 +62,7 @@ export function createApp({
   store,
   limits,
   dispatcher,
+  parking,
   changes,
   queue,
   onHook,
@@ -84,7 +87,7 @@ export function createApp({
   app.route('/api', projectRoutes(store, now));
 
   app.route('/api', sessionRoutes(store));
-  app.route('/api', controlRoutes(store, dispatcher));
+  app.route('/api', controlRoutes(store, dispatcher, parking));
   app.route('/api', usageRoutes(store, now));
 
   app.get('/api/limits', (c) => c.json([limits.status(now())]));

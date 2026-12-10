@@ -307,6 +307,8 @@ export interface ProjectCard extends Omit<Project, 'status'> {
   checks: Record<CheckState, number>;
   /** Why its issues and pull requests may be out of date. */
   workError: string | null;
+  /** How many sessions that were stopped to park it can be resumed. */
+  resumable: number;
 }
 
 /** The kinds of record a client may hold a copy of; the event stream names those that changed. */
@@ -334,4 +336,27 @@ export interface Action {
   reason: string | null;
   requestedAt: number;
   finishedAt: number | null;
+}
+
+/** A session that was stopped to park its project. */
+export interface ParkedSession {
+  sessionId: string;
+  /** Where it has to be resumed. */
+  directory: string | null;
+  parkedAt: number;
+}
+
+export interface ParkResult {
+  stopped: string[];
+  /** Those that would not stop, each with the reason. With any, the project is parked only in part. */
+  running: { sessionId: string; reason: string }[];
+}
+
+export interface ResumeResult {
+  sessionId: string;
+  /** Whether it was started, in a new tmux window. */
+  started: boolean;
+  /** What starts it by hand. Null when its directory is not there any more. */
+  command: string | null;
+  reason: string | null;
 }
