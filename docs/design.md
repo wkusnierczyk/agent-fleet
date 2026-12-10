@@ -384,6 +384,13 @@ What was found while building, release by release. The text above is the draft a
 - **The user's own `claude` runs them**, so all sessions are of one version and one sign-in. The copy the SDK brings is a fallback.
 - **No default for the permission mode**, and `bypassPermissions` is not offered.
 
+### 0.5.0
+
+- **The adapter interface has the five capabilities, and each can be missing.** A test holds that nothing outside `src/providers/` names a provider.
+- **Codex's rollouts have the plan's limits**, marked *to verify* above: they come with every reply. They do not have approvals or the process, so its sessions cannot be controlled through them.
+- **Gemini CLI is read too**, see [what can be had of it](providers/gemini.md). Its limits are in memory alone.
+- **An account's sign-in is never used for another.** Where a directory's own cannot be found, its limits are unknown.
+
 ## Sources
 
 - [Claude Code hooks reference](https://code.claude.com/docs/en/hooks)
