@@ -360,6 +360,15 @@ What was found while building, release by release. The text above is the draft a
 - **Claude Code's process files are a fourth signal.** `~/.claude/sessions/<pid>.json` names the session, process and status of each running `claude`. It is undocumented, so it only adds to the others. It replaces guessing from the process table for sessions older than the hooks, and shows a prompt being answered, which no hook does.
 - **No `chokidar`.** Node's recursive `fs.watch`, with a walk every few seconds for what it misses, is enough.
 
+### 0.2.0
+
+- **Limits come from the status line first.** Claude Code hands the plan's windows to its status line, which is documented, so no credentials are read and nobody is asked. The undocumented endpoint is a second source, off by default.
+- **The browser signs in with a one-time link** and a cookie, so the token shows in no URL. With the cookie a request must also come from the daemon's own pages: browsers count every port of `127.0.0.1` as one site.
+- **A session belongs to the repository it started in.** Following every `cd` would move it, and its usage, whenever it looks into another repository.
+- **The cost is never estimated.** Telemetry tells it per request; a sum with gaps is marked as the least it can be. OpenTelemetry's metrics are not received: they are sums of the same counts.
+- **GitHub is asked with two plain requests**, a conditional one for changes and one GraphQL query for the whole, without Octokit. GitHub does not count finishing checks as a change, so while any run the whole is asked for each time.
+- **Remote Control pages can be linked to** (an open question above): the process files name them.
+
 ## Sources
 
 - [Claude Code hooks reference](https://code.claude.com/docs/en/hooks)
