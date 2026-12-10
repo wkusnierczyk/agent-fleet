@@ -347,6 +347,50 @@ Ship read-only first; control comes only after the console has proven it sees se
 | Running several subscriptions conflicts with a provider's terms | Unknown | Check each provider's terms before phase 5 |
 | Scope creep into orchestration | High | Non-goals section; the console observes and steers, it does not assign work |
 
+## Changes since the draft
+
+What was found while building, release by release. The text above is the draft as it was.
+
+### 0.1.0
+
+- **`WorktreeCreate` is not hooked.** A hook on that event replaces Claude Code's own git command. `CwdChanged` shows the new directory.
+- **`PostToolBatch` in place of `PostToolUse`.** It carries the same calls in one event, and is the only sign that no permission prompt of the batch is still open.
+- **`SessionStart` and `SessionEnd` go through a script.** `SessionStart` takes no HTTP hook; an HTTP hook that fails on `SessionEnd` prints an error.
+- **The hooks have their own token**, good only for sending events. It sits in the settings' `env`, where the agent can read it.
+- **Claude Code's process files are a fourth signal.** `~/.claude/sessions/<pid>.json` names the session, process and status of each running `claude`. It is undocumented, so it only adds to the others. It replaces guessing from the process table for sessions older than the hooks, and shows a prompt being answered, which no hook does.
+- **No `chokidar`.** Node's recursive `fs.watch`, with a walk every few seconds for what it misses, is enough.
+
+### 0.2.0
+
+- **Limits come from the status line first.** Claude Code hands the plan's windows to its status line, which is documented, so no credentials are read and nobody is asked. The undocumented endpoint is a second source, off by default.
+- **The browser signs in with a one-time link** and a cookie, so the token shows in no URL. With the cookie a request must also come from the daemon's own pages: browsers count every port of `127.0.0.1` as one site.
+- **A session belongs to the repository it started in.** Following every `cd` would move it, and its usage, whenever it looks into another repository.
+- **The cost is never estimated.** Telemetry tells it per request; a sum with gaps is marked as the least it can be. OpenTelemetry's metrics are not received: they are sums of the same counts.
+- **GitHub is asked with two plain requests**, a conditional one for changes and one GraphQL query for the whole, without Octokit. GitHub does not count finishing checks as a change, so while any run the whole is asked for each time.
+- **Remote Control pages can be linked to** (an open question above): the process files name them.
+
+### 0.3.0
+
+- **Keys need a fresh word from the process itself.** The last known state, as drafted, can be wrong exactly when it matters: no hook tells that a prompt was approved, or that Escape was pressed. So right before each key the process file is read, and the screen too.
+- **An interrupt waits for the session's own hook event.** Answered to a subagent's event, `continue: false` ends that subagent alone. After such a reply Claude Code sends no `Stop` event.
+- **At `PreToolUse` the reply also denies the call.** `continue: false` alone still lets it run.
+- **No exit keys.** SIGTERM closes a session cleanly wherever it runs, and it can be resumed.
+- **Git is looked for among the processes** below the session, instead of waiting for `PostToolUse`. That covers git run by scripts and needs no hooks.
+- **iTerm2 is reached through AppleScript**, not its Python API, which has to be installed and turned on.
+
+### 0.4.0
+
+- **Managed sessions need answers, not only controls.** Without a terminal, permission prompts have to come to the console. They are shown whole and answered one at a time, by id, through the SDK's own callback.
+- **The user's own `claude` runs them**, so all sessions are of one version and one sign-in. The copy the SDK brings is a fallback.
+- **No default for the permission mode**, and `bypassPermissions` is not offered.
+
+### 0.5.0
+
+- **The adapter interface has the five capabilities, and each can be missing.** A test holds that nothing outside `src/providers/` names a provider.
+- **Codex's rollouts have the plan's limits**, marked *to verify* above: they come with every reply. They do not have approvals or the process, so its sessions cannot be controlled through them.
+- **Gemini CLI is read too**, see [what can be had of it](providers/gemini.md). Its limits are in memory alone.
+- **An account's sign-in is never used for another.** Where a directory's own cannot be found, its limits are unknown.
+
 ## Sources
 
 - [Claude Code hooks reference](https://code.claude.com/docs/en/hooks)

@@ -1,0 +1,111 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
+import { Command } from 'commander';
+import { defaultPort, startDaemon } from '../daemon/daemon.ts';
+import type { SessionSummary } from '../model.ts';
+import { fleetHome } from '../paths.ts';
+import { allProviders } from '../providers/index.ts';
+import { GitHub } from '../trackers/github.ts';
+import { version } from '../version.ts';
+import { accountsCommand } from './accounts.ts';
+import { Client } from './client.ts';
+import { configCommand } from './config.ts';
+import { controlCommands } from './control.ts';
+import { sessionTable } from './format.ts';
+import { limitsCommand } from './limits.ts';
+import { portNumber } from './port.ts';
+import { projectsCommand } from './projects.ts';
+import { usageCommand } from './usage.ts';
+
+/** The `fleet` command. Built afresh on each call, so tests can run it more than once. */
+export function createProgram(): Command {
+  const providers = allProviders();
+  const program = new Command('fleet')
+    .description('One console over every coding-agent project you run.')
+    .version(version);
+
+  program
+    .command('daemon')
+    .description('run the console’s daemon in the foreground')
+    .option('-p, --port <port>', 'port on 127.0.0.1; 0 picks a free one', portNumber, defaultPort)
+    .action(async ({ port }: { port: number }) => {
+      const daemon = await startDaemon({
+        home: fleetHome(),
+        providers,
+        accounts: providers
+          .map((provider) => ({ provider: provider.name, directory: provider.defaultDirectory() }))
+          .filter(({ directory }) => existsSync(directory)),
+        trackers: [new GitHub()],
+        port,
+        log: (line) => console.error(line),
+      });
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+        process.once(signal, () => void daemon.stop().then(() => process.exit(0)));
+      }
+    });
+
+  program
+    .command('sessions')
+    .description('list the sessions, with their state and tokens')
+    .option('-a, --all', 'ended ones too')
+    .option('--json', 'print the records')
+    .option('-w, --watch', 'keep the list up to date until interrupted')
+    .action(async ({ all, json, watch }: { all?: boolean; json?: boolean; watch?: boolean }) => {
+      const list = async () => {
+        const sessions = await new Client(fleetHome()).get<SessionSummary[]>(
+          `/api/sessions?ended=${all ? 1 : 0}`,
+        );
+        return json ? JSON.stringify(sessions, null, 2) : sessionTable(sessions, Date.now());
+      };
+      if (!watch) return console.log(await list());
+      for (let last = ''; ; ) {
+        const now = await list();
+        if (now !== last) console.log(json ? now : `\x1b[2J\x1b[H${now}`);
+        last = now;
+        await setTimeout(1000);
+      }
+    });
+
+  program
+    .command('status')
+    .description('say whether the daemon runs, and what it has seen')
+    .action(async () => {
+      const client = new Client(fleetHome());
+      const health = await client.get<{ version: string }>('/api/health');
+      const sessions = await client.get<SessionSummary[]>('/api/sessions?ended=1');
+      const running = sessions.filter((session) => session.state !== 'ended');
+      const waiting = running.filter((session) => session.state === 'waiting');
+      console.log(`The daemon runs at ${client.url}, version ${health.version}.`);
+      console.log(
+        `Sessions: ${running.length} running, ${waiting.length} of them waiting; ${sessions.length} in all.`,
+      );
+    });
+
+  program
+    .command('open')
+    .description('open the console in the browser')
+    .option('--print', 'print the link instead; it works once, for a minute')
+    .action(async ({ print }: { print?: boolean }) => {
+      const client = new Client(fleetHome());
+      const { path } = await client.send<{ path: string }>('POST', '/api/login');
+      const link = client.url + path;
+      if (print) return console.log(link);
+      const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
+      spawn(opener, [link], { stdio: 'ignore', detached: true })
+        .on('error', () => console.log(`Open this in a browser: ${link}`))
+        .unref();
+    });
+
+  for (const command of controlCommands()) program.addCommand(command);
+  program.addCommand(usageCommand());
+  program.addCommand(limitsCommand());
+  program.addCommand(configCommand());
+  program.addCommand(projectsCommand());
+  program.addCommand(accountsCommand(providers.map(({ name }) => name)));
+  for (const provider of providers) {
+    for (const command of provider.commands?.({ port: defaultPort }) ?? []) program.addCommand(command);
+  }
+
+  return program;
+}

@@ -1,0 +1,25 @@
+# Weekly updates of the workflows' actions and the npm packages. Notices: a bump is carried into the open release branch by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 3
+    labels: [infrastructure, "category:D-build", "urgency:low", "importance:medium", "worker:agent"]
+    commit-message:
+      prefix: "[INFRA] "
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 3
+    labels: [infrastructure, "category:D-build", "urgency:low", "importance:medium", "worker:agent"]
+    commit-message:
+      prefix: "[INFRA] "
