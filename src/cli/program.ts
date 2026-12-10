@@ -13,6 +13,7 @@ import {
   installHooks,
   uninstallHooks,
 } from '../providers/claude/hooks-install.ts';
+import { GitHub } from '../trackers/github.ts';
 import { version } from '../version.ts';
 import { Client } from './client.ts';
 import { configCommand } from './config.ts';
@@ -100,6 +101,7 @@ export function createProgram(): Command {
       const daemon = await startDaemon({
         home: fleetHome(),
         claudeDir: claudeConfigDir(),
+        trackers: [new GitHub()],
         port,
         log: (line) => console.error(line),
       });

@@ -5,6 +5,7 @@ import { serve } from '@hono/node-server';
 import { readConfig } from '../config.ts';
 import { Correlator } from '../core/correlator.ts';
 import { Limits } from '../core/limits.ts';
+import { type TrackerProvider, WorkPoller } from '../core/work.ts';
 import { WorkspaceTracker } from '../core/workspaces.ts';
 import type { UsageSample } from '../model.ts';
 import { databasePath, endpointPath, hookTokenPath, rateLimitsPath, tokenPath } from '../paths.ts';
@@ -20,6 +21,9 @@ import { WorkQueue } from './queue.ts';
 import { loadToken } from './token.ts';
 
 export const defaultPort = 4711;
+
+/** How often the issues and pull requests are looked at. */
+const workEveryMs = 60_000;
 
 /** How often the plan's limits are read. */
 const limitsEveryMs = 10_000;
@@ -39,6 +43,8 @@ export interface DaemonOptions {
   host?: string;
   /** The Claude config directory whose sessions to follow; none when left out. */
   claudeDir?: string;
+  /** Where issues and pull requests are asked for; nowhere when left out. */
+  trackers?: readonly TrackerProvider[];
   log?: (message: string) => void;
   /** In tests: stands in for the processing of a hook event. */
   process?: (event: HookEvent) => void;
@@ -148,6 +154,25 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const limitsPoller = setInterval(() => {
     limitsPolled = limits.poll(Date.now());
   }, limitsEveryMs);
+  const work = new WorkPoller(store, options.trackers ?? []);
+  let workPolled: Promise<void> | null = null;
+  const pollWork = () => {
+    workPolled ??= work
+      .poll(Date.now())
+      .catch((error) => log(`work items not read: ${error}`))
+      .finally(() => {
+        workPolled = null;
+      });
+  };
+  pollWork();
+  // A repository just filed is asked for at once.
+  let filed = store.filedRepos().join('\n');
+  const unsubscribe = changes.subscribe(() => {
+    const now = store.filedRepos().join('\n');
+    if (now !== filed) pollWork();
+    filed = now;
+  });
+  const workPoller = setInterval(pollWork, workEveryMs);
   const refresher = setInterval(() => void workspaces.refresh(), refreshEveryMs);
 
   return {
@@ -163,7 +188,10 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       clearInterval(poller);
       clearInterval(refresher);
       clearInterval(limitsPoller);
+      clearInterval(workPoller);
+      unsubscribe();
       await limitsPolled;
+      await workPolled;
       await transcripts?.stop();
       await new Promise((resolve) => {
         server.close(resolve);

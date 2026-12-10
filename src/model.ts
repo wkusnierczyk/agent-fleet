@@ -101,6 +101,10 @@ export interface Project {
   status: SettableStatus;
   notes: string;
   createdAt: number;
+  /** Only issues with this label are the project's; null for all of its repositories'. */
+  issueLabel: string | null;
+  /** Only issues of this milestone are the project's; null for all. */
+  issueMilestone: string | null;
   /** The keys of its repositories and directories. */
   repos: string[];
 }
@@ -167,4 +171,51 @@ export interface LimitStatus {
     /** What each project used in it. */
     usage: UsageSum[];
   })[];
+}
+
+export type CheckState = 'passing' | 'failing' | 'pending';
+export type ReviewState = 'approved' | 'changes_requested' | 'review_required';
+
+/** An open issue or pull request, of whichever tracker. */
+export interface WorkItem {
+  /** The key of the repository, as in `Workspace.key`. */
+  repo: string;
+  kind: 'issue' | 'pr';
+  number: number;
+  title: string;
+  url: string;
+  updatedAt: number;
+  labels: string[];
+  milestone: string | null;
+  /** The rest is for pull requests alone. */
+  draft: boolean;
+  /** Its head branch, when that is in the repository itself and not in a fork. */
+  branch: string | null;
+  checks: CheckState | null;
+  review: ReviewState | null;
+}
+
+/** What a tracker says of a repository at one time. */
+export interface RepoWork {
+  items: WorkItem[];
+  openIssues: number;
+  openPrs: number;
+  closedIssues: number;
+  mergedPrs: number;
+}
+
+export interface RepoStatus extends Omit<RepoWork, 'items'> {
+  repo: string;
+  /** When the items were last known to be right. */
+  checkedAt: number;
+  /** Why the last attempt failed; the items are then those of `checkedAt`. */
+  error: string | null;
+}
+
+export interface ProjectWork {
+  items: (WorkItem & {
+    /** Sessions on the pull request's branch. */
+    sessions: string[];
+  })[];
+  repos: RepoStatus[];
 }
