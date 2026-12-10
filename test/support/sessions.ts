@@ -15,6 +15,7 @@ export const session = (over: Partial<Session> = {}): Session => ({
   model: 'claude-opus-5-5',
   permissionMode: 'default',
   pid: null,
+  remoteUrl: null,
   startedAt: 1000,
   lastActivityAt: 1000,
   endedAt: null,

@@ -1,13 +1,11 @@
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
 import { Command } from 'commander';
+import { shortAge, shortCount, windowName } from '../format.ts';
 import type { LimitStatus, Project } from '../model.ts';
 import { fleetHome, rateLimitsPath } from '../paths.ts';
 import { Client } from './client.ts';
-import { shortAge, shortCount, table } from './format.ts';
-
-const names: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' };
-export const windowName = (name: string): string => names[name] ?? name.replaceAll('_', ' ');
+import { table } from './format.ts';
 
 /** `fleet limits`: how much of each plan window is used, and by what. */
 export function limitsCommand(): Command {

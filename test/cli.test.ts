@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { sessionTable, shortAge, shortCount, shortPath } from '../src/cli/format.ts';
+import { sessionTable, shortPath } from '../src/cli/format.ts';
+import { shortAge, shortCount } from '../src/format.ts';
 import { endpointPath } from '../src/paths.ts';
 import { fleet } from './support/cli.ts';
 import { hook, post, temporaryDirectory, testDaemon } from './support/daemon.ts';
@@ -44,8 +45,12 @@ test('the table is aligned and cannot carry control characters', () => {
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const text = sessionTable(
     [
-      { ...session({ branch: 'evil\x1b[31m', lastActivityAt: 0 }), tokens },
-      { ...session({ state: 'waiting', waitingFor: 'permission_prompt', lastActivityAt: 0 }), tokens },
+      { projectId: null, ...session({ branch: 'evil\x1b[31m', lastActivityAt: 0 }), tokens },
+      {
+        projectId: null,
+        ...session({ state: 'waiting', waitingFor: 'permission_prompt', lastActivityAt: 0 }),
+        tokens,
+      },
     ],
     65_000,
   );

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { type Changes, topics } from '../changes.ts';
+import { topics } from '../../model.ts';
+import type { Changes } from '../changes.ts';
 
 /** How often a quiet stream says it is alive; a client that hears nothing for longer is cut off. */
 export const heartbeatMs = 10_000;

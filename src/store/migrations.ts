@@ -191,4 +191,7 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (session_id, kind, link)
   ) STRICT, WITHOUT ROWID;
   `,
+  `
+  ALTER TABLE sessions ADD COLUMN remote_url TEXT;
+  `,
 ];

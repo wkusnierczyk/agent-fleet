@@ -42,6 +42,7 @@ const sessionColumns = {
   model: 'model',
   permissionMode: 'permission_mode',
   pid: 'pid',
+  remoteUrl: 'remote_url',
   startedAt: 'started_at',
   lastActivityAt: 'last_activity_at',
   endedAt: 'ended_at',
@@ -144,11 +145,21 @@ export class Store {
   /** Sessions with their token totals, the most recently active first. */
   sessions(options: { ended?: boolean } = {}): SessionSummary[] {
     const rows = this.db
-      .prepare<[], Session & { input: number; output: number; cacheRead: number; cacheWrite: number }>(
-        `SELECT ${selectSession},
+      .prepare<
+        [],
+        Session & {
+          projectId: number | null;
+          input: number;
+          output: number;
+          cacheRead: number;
+          cacheWrite: number;
+        }
+      >(
+        `SELECT ${selectSession}, w.project_id AS projectId,
                 coalesce(sum(u.input), 0) AS input, coalesce(sum(u.output), 0) AS output,
                 coalesce(sum(u.cache_read), 0) AS cacheRead, coalesce(sum(u.cache_write), 0) AS cacheWrite
-           FROM sessions s LEFT JOIN usage_samples u ON u.session_id = s.id
+           FROM sessions s LEFT JOIN workspaces w ON w.path = s.workspace
+                LEFT JOIN usage_samples u ON u.session_id = s.id
           ${options.ended ? '' : "WHERE s.state <> 'ended'"}
           GROUP BY s.id ORDER BY s.last_activity_at DESC, s.id`,
       )

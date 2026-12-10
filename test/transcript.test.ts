@@ -217,6 +217,17 @@ describe('the process files', () => {
     expect(state()).toBe('working');
   });
 
+  test('link to the Remote Control page while it is on', () => {
+    const { store, files, put } = setup();
+    const url = () => store.session('s1')?.remoteUrl;
+    put({ status: 'busy', statusUpdatedAt: 1000, bridgeSessionId: 'session_01Ab' });
+    files.poll();
+    expect(url()).toBe('https://claude.ai/code/session_01Ab');
+    put({ status: 'busy', statusUpdatedAt: 1000, bridgeSessionId: '../elsewhere' });
+    files.poll();
+    expect(url()).toBeNull();
+  });
+
   test('do not close a question they were never seen to show', () => {
     const { store, correlator, files, put } = setup();
     put({ status: 'idle', statusUpdatedAt: 1000 });

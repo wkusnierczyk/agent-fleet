@@ -1,4 +1,6 @@
+import { fileURLToPath } from 'node:url';
 import type { HttpBindings } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Limits } from '../core/limits.ts';
@@ -30,6 +32,19 @@ export interface AppOptions {
   now?: () => number;
 }
 
+/** The built pages, beside the built daemon; run from the sources, those of the last build. */
+const pages = fileURLToPath(new URL('../../dist/web', import.meta.url));
+
+/** The pages load nothing from elsewhere, run no script but their own, and show in no other page. */
+const pageHeaders = {
+  'content-security-policy':
+    "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'cross-origin-opener-policy': 'same-origin',
+  'cross-origin-resource-policy': 'same-origin',
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+};
+
 /** A hook event carries whole tool results. */
 const maxBody = 64 * 1024 * 1024;
 
@@ -52,6 +67,11 @@ export function createApp({
   app.route('/', access.routes());
 
   app.get('/api/health', (c) => c.json({ name: 'agent-fleet', version }));
+
+  app.use(async (c, next) => {
+    await next();
+    for (const [name, value] of Object.entries(pageHeaders)) c.res.headers.set(name, value);
+  });
 
   app.route('/api', eventRoutes(changes));
   app.route('/api', projectRoutes(store, now));
@@ -82,6 +102,8 @@ export function createApp({
     if (samples.length > 0) queue.add(() => onUsage(samples));
     return c.json({});
   });
+
+  app.use(serveStatic({ root: pages }));
 
   return app;
 }

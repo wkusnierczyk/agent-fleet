@@ -1,4 +1,5 @@
 import { Command, InvalidArgumentError, Option } from 'commander';
+import { shortCount } from '../format.ts';
 import {
   type BurnRate,
   type Project,
@@ -9,7 +10,7 @@ import {
 } from '../model.ts';
 import { fleetHome } from '../paths.ts';
 import { Client } from './client.ts';
-import { shortCount, shortPath, table } from './format.ts';
+import { shortPath, table } from './format.ts';
 
 function dayCount(value: string): number {
   const days = Number(value);

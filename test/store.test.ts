@@ -33,6 +33,7 @@ const allowed: Record<string, string[]> = {
     'waiting_agent_id',
     'start_cwd',
     'workspace',
+    'remote_url',
   ],
   projects: ['id', 'name', 'status', 'notes', 'created_at', 'issue_label', 'issue_milestone'], // the notes are the user's own, typed in the console
   tracked_repos: ['repo', 'checked_at', 'error', 'open_issues', 'open_prs', 'closed_issues', 'merged_prs'],
