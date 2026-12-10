@@ -9,7 +9,7 @@ import type { ProviderAdapter, ProviderEvent } from '../core/provider.ts';
 import type { UsageSample } from '../model.ts';
 import type { Store } from '../store/store.ts';
 import { version } from '../version.ts';
-import { Access } from './access.ts';
+import { Access, type RemoteAccess } from './access.ts';
 import type { Accounts } from './accounts.ts';
 import type { Changes } from './changes.ts';
 import type { WorkQueue } from './queue.ts';
@@ -22,9 +22,8 @@ import { sessionRoutes } from './routes/sessions.ts';
 import { usageRoutes } from './routes/usage.ts';
 
 export interface AppOptions {
-  token: string;
-  /** Lets its holder send hook events and nothing else: the agents' own settings carry it. */
-  hookToken: string;
+  /** Who may call, which differs between this machine and others. */
+  access: Access | RemoteAccess;
   store: Store;
   accounts: Accounts;
   dispatcher: Dispatcher;
@@ -61,8 +60,7 @@ const maxBody = 64 * 1024 * 1024;
 
 /** The daemon's HTTP routes. `Access` says who may call which. */
 export function createApp({
-  token,
-  hookToken,
+  access,
   store,
   accounts,
   dispatcher,
@@ -79,9 +77,8 @@ export function createApp({
 }: AppOptions) {
   const app = new Hono<{ Bindings: HttpBindings }>();
 
-  const access = new Access(token, hookToken, now);
   app.use(access.guard);
-  app.route('/', access.routes());
+  if (access instanceof Access) app.route('/', access.routes());
 
   app.get('/api/health', (c) => c.json({ name: 'agent-fleet', version }));
 
