@@ -9,9 +9,12 @@ const usual = (): string => join(homedir(), '.claude');
 export const claudeConfigDir = (env: NodeJS.ProcessEnv = process.env): string =>
   env.CLAUDE_CONFIG_DIR || usual();
 
+/** Whether a directory is the one Claude Code uses when told nothing. */
+export const isUsualDirectory = (directory: string): boolean => resolve(directory) === usual();
+
 /** The variables that make Claude Code use a config directory; none for its usual one. */
 export const directoryEnv = (directory: string): Record<string, string> =>
-  directory === usual() ? {} : { CLAUDE_CONFIG_DIR: directory };
+  isUsualDirectory(directory) ? {} : { CLAUDE_CONFIG_DIR: directory };
 
 /** Where `fleet statusline` saves the plan's limits of a config directory's account. */
 export function rateLimitsPath(home: string, directory: string): string {

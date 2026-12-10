@@ -6,7 +6,12 @@ import { readConfig, writeSetting } from '../src/config.ts';
 import { Limits, type LimitsProvider, projectLimit } from '../src/core/limits.ts';
 import type { LimitReading, LimitStatus } from '../src/model.ts';
 import { configPath } from '../src/paths.ts';
-import { EndpointLimits, readRateLimits, StatusLineLimits } from '../src/providers/claude/limits.ts';
+import {
+  accessToken,
+  EndpointLimits,
+  readRateLimits,
+  StatusLineLimits,
+} from '../src/providers/claude/limits.ts';
 import { Store } from '../src/store/store.ts';
 import { fleet } from './support/cli.ts';
 import { call, temporaryDirectory, testDaemon } from './support/daemon.ts';
@@ -107,6 +112,22 @@ describe('the endpoint', () => {
     const { fetch, limits } = setup(async () => Response.json(good), true, null);
     expect(await limits.read(now)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('the sign-in of an account', () => {
+  const signIn = (token: string, expiresAt = now + 1) =>
+    JSON.stringify({ claudeAiOauth: { accessToken: token, expiresAt } });
+  const keychain = vi.fn(async () => signIn('of the usual account'));
+
+  test('is its own: the Keychain’s is only that of the usual directory', async () => {
+    const other = temporaryDirectory();
+    expect(await accessToken(other, now, keychain)).toBeNull();
+    expect(keychain).not.toHaveBeenCalled();
+    writeFileSync(join(other, '.credentials.json'), signIn('of the other account'));
+    expect(await accessToken(other, now, keychain)).toBe('of the other account');
+    expect(await accessToken(other, now + 2, keychain)).toBeNull(); // run out
+    expect(keychain).not.toHaveBeenCalled();
   });
 });
 
