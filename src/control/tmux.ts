@@ -47,6 +47,12 @@ export class Tmux implements Keyboard {
     await this.#tmux('send-keys', '-t', await this.#pane(session), '-l', '--', keys);
   }
 
+  async reveal({ pane }: Session): Promise<void> {
+    if (!pane) throw new KeysError('Its tmux pane is not known.');
+    await this.#tmux('select-window', '-t', pane);
+    await this.#tmux('select-pane', '-t', pane);
+  }
+
   async enter(session: Session): Promise<void> {
     await this.#tmux('send-keys', '-t', await this.#pane(session), 'Enter');
   }

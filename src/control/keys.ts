@@ -12,6 +12,8 @@ export interface Keyboard {
   /** Types a text as it is, without sending it off. */
   type(session: Session, text: string): Promise<void>;
   enter(session: Session): Promise<void>;
+  /** Brings the session's terminal to the front. Sends it nothing. */
+  reveal(session: Session): Promise<void>;
 }
 
 /** Why the keys could not be used, in words for the user. */

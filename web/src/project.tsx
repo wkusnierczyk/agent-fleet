@@ -133,6 +133,8 @@ function Sessions({
                     {session.state !== 'ended' && (
                       <button
                         type="button"
+                        data-item
+                        data-session={session.id}
                         aria-expanded={open}
                         onClick={() => setControlled(open ? null : session.id)}
                       >
@@ -463,6 +465,7 @@ export function ProjectPage({
   project,
   sessions,
   tab,
+  askPark,
   now,
   actions,
 }: {
@@ -470,6 +473,8 @@ export function ProjectPage({
   /** Every session the daemon knows, ended ones included. */
   sessions: SessionSummary[];
   tab: string;
+  /** Whether the user asked to park it, and is to be asked whether they are sure. */
+  askPark: boolean;
   now: number;
   actions: ProjectActions;
 }) {
@@ -511,7 +516,7 @@ export function ProjectPage({
       </header>
       {project.notes && !editing && <p className="notes">{project.notes}</p>}
       <Hint project={project} onStatus={actions.onStatus} />
-      <ParkControls project={project} onChange={actions.reload} />
+      <ParkControls project={project} asked={askPark} onChange={actions.reload} />
       {editing && <Settings project={project} actions={actions} onDone={() => setEditing(false)} />}
       <nav className="tabs" aria-label="About this project">
         {tabs.map((name) => (

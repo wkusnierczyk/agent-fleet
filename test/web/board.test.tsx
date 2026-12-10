@@ -12,7 +12,14 @@ const hour = 60 * 60_000;
 
 describe('what needs the user', () => {
   const show = (...sessions: Parameters<typeof summary>[0][]) =>
-    render(<NeedsYou now={now} projects={[{ id: 1, name: 'Shop' }]} sessions={sessions.map(summary)} />);
+    render(
+      <NeedsYou
+        onReveal={() => {}}
+        now={now}
+        projects={[{ id: 1, name: 'Shop' }]}
+        sessions={sessions.map(summary)}
+      />,
+    );
 
   test('comes with the longest wait first, where it is, and a way there', () => {
     show(

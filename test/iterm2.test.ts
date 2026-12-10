@@ -35,6 +35,13 @@ test('iTerm2 gets each text as an argument, and always the same script', async (
   expect(new Set(calls.map(({ input }) => input)).size).toBe(1);
 });
 
+test('a tab is brought up by a script of its own, which writes nothing', async () => {
+  const { iterm, calls } = setup();
+  await iterm.reveal(inTab);
+  expect(calls).toMatchObject([{ command: 'osascript', args: ['-', 'ttys003'] }]);
+  expect(calls[0]?.input).not.toContain('write text');
+});
+
 test.each([
   ['52:81: execution error: iTerm2 is not running (-2700)', 'iTerm2 did not do it: iTerm2 is not running.'],
   [

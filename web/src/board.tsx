@@ -45,7 +45,9 @@ function Card({ project, now, onStatus }: { project: ProjectCard; now: number; o
   return (
     <article className="card" aria-label={project.name}>
       <h3>
-        <a href={`#/project/${project.id}`}>{project.name}</a>
+        <a data-item data-project={project.id} href={`#/project/${project.id}`}>
+          {project.name}
+        </a>
       </h3>
       <div className="marks">
         {project.sessions.map((session) => (
@@ -77,7 +79,9 @@ function Row({ project, now, onStatus }: { project: ProjectCard; now: number; on
   return (
     <article className="row" aria-label={project.name}>
       <h3>
-        <a href={`#/project/${project.id}`}>{project.name}</a>
+        <a data-item data-project={project.id} href={`#/project/${project.id}`}>
+          {project.name}
+        </a>
         {project.sessions.map((session) => (
           <StateMark key={session.id} session={session} />
         ))}

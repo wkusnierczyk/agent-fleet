@@ -665,3 +665,37 @@ button:disabled {
     grid-column: 2 / -1;
   }
 }
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem clamp(1rem, 4vw, 2.5rem);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.keys dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.8rem;
+  margin: 0;
+}
+
+.keys dl > div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.keys dd {
+  margin: 0;
+}
+
+kbd {
+  font: 0.92em var(--figures);
+  padding: 0.1em 0.5em;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}

@@ -1,10 +1,20 @@
-import { useState } from 'react';
-import type { BurnRate, InboxItem, LimitStatus, ProjectCard, SessionSummary } from '../../src/model.ts';
+import { useEffect, useState } from 'react';
+import { describeAction } from '../../src/format.ts';
+import type {
+  Action,
+  BurnRate,
+  InboxItem,
+  LimitStatus,
+  ProjectCard,
+  SessionSummary,
+} from '../../src/model.ts';
 import { api, type Connection, useConnection, useNow, useResource } from './api.ts';
 import { Board, type SetStatus } from './board.tsx';
 import { Inbox } from './inbox.tsx';
+import { KeyHelp, useKeys } from './keys.tsx';
 import { Limits } from './limits.tsx';
 import { NeedsYou } from './needs-you.tsx';
+import { canReveal } from './parts.tsx';
 import { type ProjectChange, ProjectPage } from './project.tsx';
 import { useRoute } from './route.ts';
 
@@ -61,6 +71,35 @@ export function App() {
     return done;
   };
   const create = (name: string, key: string) => attempt(api('/projects', 'POST', { name, repos: [key] }));
+  const reveal = (id: string) => void attempt(api(`/sessions/${encodeURIComponent(id)}/reveal`, 'POST'));
+  const [parking, setParking] = useState<{ id: number; times: number } | null>(null);
+  useEffect(() => {
+    if (route.page !== 'project') setParking(null); // asked for once, not each time the page is opened
+  }, [route.page]);
+  const [help, setHelp] = useState(false);
+  const ofSession = (id: string) => sessions.data?.find((session) => session.id === id);
+  useKeys({
+    interrupt: (id) =>
+      void attempt(
+        api<Action>(`/sessions/${encodeURIComponent(id)}/control`, 'POST', { operation: 'interrupt' }).then(
+          (action) => {
+            if (action.outcome === 'refused' || action.outcome === 'failed')
+              throw new Error(describeAction(action));
+          },
+        ),
+      ),
+    park: (id) => {
+      setParking((last) => ({ id, times: (last?.times ?? 0) + 1 }));
+      window.location.hash = `#/project/${id}`;
+    },
+    reveal: (id) => {
+      const session = ofSession(id);
+      if (session && canReveal(session)) reveal(id);
+      else if (session?.remoteUrl) window.open(session.remoteUrl, '_blank', 'noopener');
+    },
+    help: () => setHelp((shown) => !shown),
+    page: route.page === 'project' ? route.id : null,
+  });
   const project = route.page === 'project' ? projects.data?.find(({ id }) => id === route.id) : undefined;
 
   if (connection === 'signed out') return <SignedOut />;
@@ -93,10 +132,11 @@ export function App() {
           {failure}
         </p>
       )}
+      {help && <KeyHelp onClose={() => setHelp(false)} />}
       <main>
         {route.page === 'board' && (
           <>
-            <NeedsYou sessions={sessions.data} projects={projects.data ?? []} now={now} />
+            <NeedsYou sessions={sessions.data} projects={projects.data ?? []} now={now} onReveal={reveal} />
             <Limits limits={limits.data} burn={burn.data} now={now} />
             <Board projects={projects.data} inbox={inbox.data?.length ?? 0} now={now} onStatus={onStatus} />
           </>
@@ -106,7 +146,8 @@ export function App() {
         )}
         {project && route.page === 'project' && (
           <ProjectPage
-            key={project.id}
+            key={`${project.id} ${parking?.id === project.id ? parking.times : 0}`}
+            askPark={parking?.id === project.id}
             project={project}
             sessions={sessions.data ?? []}
             tab={route.tab}

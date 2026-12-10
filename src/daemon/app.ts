@@ -14,7 +14,7 @@ import type { Accounts } from './accounts.ts';
 import type { Changes } from './changes.ts';
 import type { WorkQueue } from './queue.ts';
 import { accountRoutes } from './routes/accounts.ts';
-import { controlRoutes } from './routes/control.ts';
+import { controlRoutes, type Keyboards } from './routes/control.ts';
 import { eventRoutes } from './routes/events.ts';
 import { type Launcher, managedRoutes } from './routes/managed.ts';
 import { projectRoutes } from './routes/projects.ts';
@@ -29,6 +29,7 @@ export interface AppOptions {
   accounts: Accounts;
   dispatcher: Dispatcher;
   parking: Parking;
+  keyboards: Keyboards;
   launcher: Launcher;
   changes: Changes;
   /** Where the work goes that a request leaves for after its reply. */
@@ -66,6 +67,7 @@ export function createApp({
   accounts,
   dispatcher,
   parking,
+  keyboards,
   launcher,
   changes,
   queue,
@@ -92,7 +94,7 @@ export function createApp({
   app.route('/api', projectRoutes(store, now));
 
   app.route('/api', sessionRoutes(store));
-  app.route('/api', controlRoutes(store, dispatcher, parking));
+  app.route('/api', controlRoutes(store, dispatcher, parking, keyboards));
   app.route('/api', managedRoutes(store, launcher));
   app.route('/api', usageRoutes(store, now));
 

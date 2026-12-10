@@ -27,6 +27,29 @@ on run argv
 end run
 `;
 
+const revealScript = `
+on run argv
+  set wanted to "/dev/" & item 1 of argv
+  if application "iTerm2" is not running then error "iTerm2 is not running"
+  tell application "iTerm2"
+    repeat with w in windows
+      repeat with t in tabs of w
+        repeat with s in sessions of t
+          if tty of s is wanted then
+            select w
+            select t
+            select s
+            activate
+            return ""
+          end if
+        end repeat
+      end repeat
+    end repeat
+  end tell
+  error "no tab has the session's terminal"
+end run
+`;
+
 /** The keys of a session in an iTerm2 tab, through iTerm2's scripting interface. */
 export class ITerm2 implements Keyboard {
   readonly #run: Run;
@@ -35,9 +58,13 @@ export class ITerm2 implements Keyboard {
     this.#run = run;
   }
 
-  async #ask({ tty }: Session, ...args: string[]): Promise<string> {
+  #ask(session: Session, ...args: string[]): Promise<string> {
+    return this.#script(script, session, ...args);
+  }
+
+  async #script(source: string, { tty }: Session, ...args: string[]): Promise<string> {
     if (!tty) throw new KeysError('Its terminal is not known.');
-    const { code, out, err } = await this.#run('osascript', ['-', tty, ...args], script);
+    const { code, out, err } = await this.#run('osascript', ['-', tty, ...args], source);
     if (code === 0) return out;
     // -1743 is macOS refusing one program to control another.
     if (/-1743|not allowed|not authori[sz]ed/i.test(err)) {
@@ -51,6 +78,10 @@ export class ITerm2 implements Keyboard {
 
   screen(session: Session): Promise<string> {
     return this.#ask(session);
+  }
+
+  async reveal(session: Session): Promise<void> {
+    await this.#script(revealScript, session);
   }
 
   async escape(session: Session): Promise<void> {

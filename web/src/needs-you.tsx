@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Project, SessionSummary } from '../../src/model.ts';
 import { Conversation } from './managed.tsx';
-import { Ago, External, homePath, lastPart, StateMark } from './parts.tsx';
+import { Ago, canReveal, External, homePath, lastPart, revealLabel, StateMark } from './parts.tsx';
 
 const asks: Record<string, string> = {
   idle_prompt: 'Your turn',
@@ -17,10 +17,13 @@ export function NeedsYou({
   sessions,
   projects,
   now,
+  onReveal,
 }: {
   sessions: SessionSummary[] | undefined;
   projects: Pick<Project, 'id' | 'name'>[];
   now: number;
+  /** Brings a session's terminal to the front. */
+  onReveal: (sessionId: string) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!sessions) return null;
@@ -59,13 +62,26 @@ export function NeedsYou({
               {session.managed ? (
                 <button
                   type="button"
+                  data-item
+                  data-session={session.id}
                   aria-expanded={open === session.id}
                   onClick={() => setOpen(open === session.id ? null : session.id)}
                 >
                   Answer
                 </button>
+              ) : canReveal(session) ? (
+                <button
+                  type="button"
+                  data-item
+                  data-session={session.id}
+                  onClick={() => onReveal(session.id)}
+                >
+                  {revealLabel(session)}
+                </button>
               ) : session.remoteUrl ? (
-                <External href={session.remoteUrl}>Open the session</External>
+                <External href={session.remoteUrl} item={session.id}>
+                  Open the session
+                </External>
               ) : (
                 <span className="faint">in a terminal</span>
               )}
