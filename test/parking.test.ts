@@ -33,7 +33,7 @@ function fill(store: Store): number {
 
 const resume = (id: string) => ({ env: {}, command: ['claude', '--resume', id] });
 
-function setup({ stubborn = [] as string[], tmux = 0 as number | null, gone = false } = {}) {
+function setup({ stubborn = [] as string[], tmux = 0 as number | null, gone = false, slow = false } = {}) {
   const store = new Store(':memory:');
   const id = fill(store);
   const commands: string[][] = [];
@@ -42,8 +42,10 @@ function setup({ stubborn = [] as string[], tmux = 0 as number | null, gone = fa
     return { code: args[0] === 'has-session' ? tmux : 0, out: '', err: '' };
   };
   const signal = {
-    send: async (_: unknown, { id }: { id: string }): Promise<DriverResult> =>
-      stubborn.includes(id) ? { outcome: 'failed', reason: 'Still running.' } : { outcome: 'done' },
+    send: async (_: unknown, { id }: { id: string }): Promise<DriverResult> => {
+      if (slow) await new Promise((resolve) => setTimeout(resolve, 60));
+      return stubborn.includes(id) ? { outcome: 'failed', reason: 'Still running.' } : { outcome: 'done' };
+    },
   };
   const dispatcher = new Dispatcher({ store, live: () => null, drivers: { signal } });
   const parking = new Parking({ store, dispatcher, run, resume, exists: () => !gone, now: () => 5000 });
@@ -84,6 +86,21 @@ describe('parking', () => {
     store.updateSession({ id: 'one', state: 'ended' });
     expect(parked()).toEqual(['one', 'two']);
   });
+});
+
+test('a session that takes its time to stop is not forgotten by the sweep meanwhile', async () => {
+  const { store, id, parking, parked } = setup({ slow: true });
+  const stopping = parking.park(id);
+  for (let i = 0; i < 3; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    store.forgetResumed(); // as the daemon does every second
+  }
+  expect((await stopping).stopped).toHaveLength(2);
+  store.forgetResumed();
+  expect(parked()).toEqual(['one', 'two']);
+  store.updateSession({ id: 'one', state: 'idle' });
+  store.forgetResumed();
+  expect(parked()).toEqual(['two']);
 });
 
 describe('resuming', () => {

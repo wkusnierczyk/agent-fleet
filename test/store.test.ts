@@ -66,7 +66,7 @@ const allowed: Record<string, string[]> = {
   // The reason is the console's own wording, never the message sent.
   actions: ['id', 'session_id', 'operation', 'mechanism', 'outcome', 'reason', 'requested_at', 'finished_at'],
   artifacts: ['session_id', 'kind', 'link', 'first_at', 'last_at'],
-  parked_sessions: ['session_id', 'project_id', 'directory', 'parked_at'],
+  parked_sessions: ['session_id', 'project_id', 'directory', 'parked_at', 'ended'],
   accounts: ['id', 'name', 'provider', 'directory', 'plan', 'created_at'],
   told: ['name', 'at'],
   limit_readings: ['account', 'window', 'at', 'used', 'resets_at'],

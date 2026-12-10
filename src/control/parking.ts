@@ -51,6 +51,7 @@ export class Parking {
             } as const;
             store.updateSession({ id, ...ended, stateAt: now(), endedAt: now() });
           }
+          store.parkSession(id, projectId, now()); // now as one that has ended
           result.stopped.push(id);
         } else {
           result.running.push({ sessionId: id, reason: action?.reason ?? 'It could not be stopped.' });

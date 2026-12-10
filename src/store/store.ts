@@ -637,8 +637,8 @@ export class Store {
     this.#changed('projects');
     this.db
       .prepare(
-        `INSERT OR REPLACE INTO parked_sessions (session_id, project_id, directory, parked_at)
-         SELECT id, ?, coalesce(start_cwd, cwd), ? FROM sessions WHERE id = ?`,
+        `INSERT OR REPLACE INTO parked_sessions (session_id, project_id, directory, parked_at, ended)
+         SELECT id, ?, coalesce(start_cwd, cwd), ?, state = 'ended' FROM sessions WHERE id = ?`,
       )
       .run(projectId, parkedAt, sessionId);
   }
@@ -654,12 +654,15 @@ export class Store {
       .all(projectId);
   }
 
-  /** Forgets that sessions were parked once they run again. */
+  /**
+   * Forgets that sessions were parked once they run again. One that has not ended yet is still being
+   * stopped, or would not stop, and is kept.
+   */
   forgetResumed(): void {
+    const having = (state: string) => `session_id IN (SELECT id FROM sessions WHERE state ${state} 'ended')`;
+    this.db.prepare(`UPDATE parked_sessions SET ended = 1 WHERE ended = 0 AND ${having('=')}`).run();
     const { changes } = this.db
-      .prepare(
-        "DELETE FROM parked_sessions WHERE session_id IN (SELECT id FROM sessions WHERE state <> 'ended')",
-      )
+      .prepare(`DELETE FROM parked_sessions WHERE ended = 1 AND ${having('<>')}`)
       .run();
     if (changes > 0) this.#changed('projects');
   }
