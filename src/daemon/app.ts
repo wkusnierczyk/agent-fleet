@@ -11,6 +11,7 @@ import type { Changes } from './changes.ts';
 import type { WorkQueue } from './queue.ts';
 import { eventRoutes } from './routes/events.ts';
 import { projectRoutes } from './routes/projects.ts';
+import { usageRoutes } from './routes/usage.ts';
 
 export interface AppOptions {
   token: string;
@@ -52,6 +53,8 @@ export function createApp({
 
   app.route('/api', eventRoutes(changes));
   app.route('/api', projectRoutes(store, now));
+
+  app.route('/api', usageRoutes(store, now));
 
   // An empty object is a hook reply that changes nothing.
   app.post('/hooks/claude', bodyLimit({ maxSize: maxBody }), async (c) => {

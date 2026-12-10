@@ -112,3 +112,29 @@ export interface InboxItem {
   sessions: number;
   lastActivityAt: number;
 }
+
+/** What usage can be summed by. `day` is the local calendar day, as `2026-12-31`. */
+export const usageGroups = ['project', 'session', 'workspace', 'agent', 'model', 'day'] as const;
+export type UsageGroup = (typeof usageGroups)[number];
+
+export interface UsageSum extends TokenCounts {
+  /** What was summed: an id, a path, a name or a day. Null for usage that belongs to none. */
+  key: string | number | null;
+  requests: number;
+  /** The cost at the API's prices of the requests whose cost is known; not what a subscription pays. */
+  cost: number;
+  costedRequests: number;
+}
+
+export interface UsageFilter {
+  from?: number;
+  /** Up to, and not including. */
+  to?: number;
+  sessionId?: string;
+  projectId?: number;
+}
+
+/** How fast tokens were used lately, per minute. */
+export interface BurnRate extends TokenCounts {
+  minutes: number;
+}
