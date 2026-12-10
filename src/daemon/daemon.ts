@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { readConfig } from '../config.ts';
 import { Dispatcher } from '../control/dispatcher.ts';
+import { HookReplies } from '../control/hook-replies.ts';
 import { ProcessTable } from '../control/process-table.ts';
 import { type Run, run } from '../control/run.ts';
 import { Correlator } from '../core/correlator.ts';
@@ -96,9 +97,12 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const correlator = new Correlator(store, options.processExists);
   const workspaces = new WorkspaceTracker(store, log);
   correlator.onSession = (session) => workspaces.note(session);
-  const takeHook = (event: HookEvent) =>
+  const takeHook = (event: HookEvent, halted: boolean) =>
     store.transaction(() => {
-      correlator.signal(hookSignal(event));
+      const signal = hookSignal(event);
+      correlator.signal(signal);
+      // Claude Code sends no event when a hook's reply ends the turn.
+      if (halted) correlator.signal({ ...signal, kind: 'finished' });
       const { sessionId, at, name, detail, findings } = event;
       for (const finding of findings) store.addFinding(sessionId, finding);
       store.addEvent({ sessionId, at, name, detail });
@@ -128,7 +132,12 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const processes = claudeDir
     ? new ProcessFiles(join(claudeDir, 'sessions'), correlator, options.processExists)
     : null;
-  const dispatcher = new Dispatcher({ store, drivers: {}, live: (id) => processes?.live(id) ?? null });
+  const replies = new HookReplies(store);
+  const dispatcher = new Dispatcher({
+    store,
+    drivers: { hook: replies },
+    live: (id) => processes?.live(id) ?? null,
+  });
   const onHook = options.process ?? takeHook;
   const app = createApp({
     token,
@@ -139,6 +148,14 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     changes,
     queue,
     onHook,
+    reply: (event) => {
+      try {
+        return replies.reply(event, Date.now());
+      } catch (error) {
+        log(`no reply to a hook: ${error}`); // the session goes on as if nothing had been asked
+        return { body: {}, halted: false };
+      }
+    },
     onUsage: takeUsage,
   });
 
@@ -170,6 +187,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const poll = () => {
     processes?.poll();
     correlator.sweep(Date.now());
+    replies.sweep(Date.now());
   };
   queue.add(poll);
   const poller = setInterval(() => queue.add(poll), pollEveryMs);
@@ -225,6 +243,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         if ('closeAllConnections' in server) server.closeAllConnections();
       });
       await queue.drained();
+      replies.close(Date.now());
       await dispatcher.settled();
       await workspaces.stop();
       if (readEndpoint(home)?.url === url) rmSync(endpointPath(home), { force: true });

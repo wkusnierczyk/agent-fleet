@@ -30,7 +30,9 @@ export interface AppOptions {
   /** Where the work goes that a request leaves for after its reply. */
   queue: WorkQueue;
   /** Processes a hook event, after the hook has its reply. */
-  onHook: (event: HookEvent) => void;
+  onHook: (event: HookEvent, halted: boolean) => void;
+  /** What to say to the session in the reply to a hook event; it is worked out while the session waits. */
+  reply: (event: HookEvent) => { body: object; halted: boolean };
   onUsage: (samples: UsageSample[]) => void;
   now?: () => number;
 }
@@ -61,6 +63,7 @@ export function createApp({
   changes,
   queue,
   onHook,
+  reply,
   onUsage,
   now = Date.now,
 }: AppOptions) {
@@ -86,7 +89,6 @@ export function createApp({
 
   app.get('/api/limits', (c) => c.json([limits.status(now())]));
 
-  // An empty object is a hook reply that changes nothing.
   app.post('/hooks/claude', bodyLimit({ maxSize: maxBody }), async (c) => {
     let input: unknown;
     try {
@@ -97,8 +99,9 @@ export function createApp({
     const event = readHookEvent(input, now(), Number(c.req.header('x-fleet-pid')));
     if (!event) return c.json({ error: 'not a hook event' }, 400);
     c.env.outgoing.once('close', queue.hold());
-    queue.add(() => onHook(event));
-    return c.json({});
+    const { body, halted } = reply(event);
+    queue.add(() => onHook(event, halted));
+    return c.json(body);
   });
 
   // Telemetry, as OTLP over HTTP in JSON. An empty object says that everything was taken.
