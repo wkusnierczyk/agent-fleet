@@ -151,6 +151,17 @@ test('the session keeps what its events say, and not what its agents’ do', () 
   });
 });
 
+test('a session first heard of in passing believes the first that tells its state, however old', () => {
+  const store = new Store(':memory:');
+  const correlator = new Correlator(store, () => true);
+  const signal = { sessionId: 's1', provider: 'claude' } as const;
+  correlator.signal({ ...signal, kind: 'note', agentId: 'a1', at: 9000 });
+  correlator.signal({ ...signal, kind: 'prompted', at: 5000 });
+  expect(store.session('s1')).toMatchObject({ state: 'working', stateAt: 5000, startedAt: 5000 });
+  correlator.signal({ ...signal, kind: 'finished', at: 4000 });
+  expect(store.session('s1')?.state).toBe('working');
+});
+
 describe('a session that ends without saying so', () => {
   const start: [string, Record<string, unknown>][] = [['SessionStart', { fleet_pid: 77 }]];
 

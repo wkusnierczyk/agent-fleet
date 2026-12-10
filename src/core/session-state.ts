@@ -126,7 +126,8 @@ export function createSession(signal: Signal): Session {
     provider: signal.provider,
     account: signal.account ?? null,
     state,
-    stateAt: signal.at,
+    // A note does not tell the state, so whatever does, however old, is to be believed.
+    stateAt: signal.kind === 'note' ? 0 : signal.at,
     waitingFor: waiting ? (signal.reason ?? idlePrompt) : null,
     waitingAgentId: waiting ? (signal.agentId ?? null) : null,
     cwd: signal.cwd ?? null,
