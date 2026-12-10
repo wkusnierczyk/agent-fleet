@@ -5,8 +5,10 @@ import { serve } from '@hono/node-server';
 import { readConfig } from '../config.ts';
 import { Dispatcher } from '../control/dispatcher.ts';
 import { HookReplies } from '../control/hook-replies.ts';
+import { KeyDriver } from '../control/keys.ts';
 import { ProcessTable } from '../control/process-table.ts';
 import { type Run, run } from '../control/run.ts';
+import { Tmux } from '../control/tmux.ts';
 import { Correlator } from '../core/correlator.ts';
 import { Limits } from '../core/limits.ts';
 import { type TrackerProvider, WorkPoller } from '../core/work.ts';
@@ -133,10 +135,12 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     ? new ProcessFiles(join(claudeDir, 'sessions'), correlator, options.processExists)
     : null;
   const replies = new HookReplies(store);
+  const live = (id: string) => processes?.live(id) ?? null;
+  const commands = options.run ?? run;
   const dispatcher = new Dispatcher({
     store,
-    drivers: { hook: replies },
-    live: (id) => processes?.live(id) ?? null,
+    live,
+    drivers: { hook: replies, tmux: new KeyDriver(new Tmux(commands), live) },
   });
   const onHook = options.process ?? takeHook;
   const app = createApp({
@@ -179,7 +183,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const transcripts = claudeDir
     ? new TranscriptWatcher({ store, correlator, log, root: join(claudeDir, 'projects') })
     : null;
-  const table = new ProcessTable(store, options.run ?? run);
+  const table = new ProcessTable(store, commands);
   let tabled: Promise<void> = table.poll();
   const tabler = setInterval(() => {
     tabled = tabled.then(() => table.poll()).catch((error) => log(`process table not read: ${error}`));
