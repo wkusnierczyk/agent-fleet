@@ -15,6 +15,7 @@ import {
 import { version } from '../version.ts';
 import { Client } from './client.ts';
 import { sessionTable } from './format.ts';
+import { projectsCommand } from './projects.ts';
 
 function portNumber(value: string): number {
   const port = Number(value);
@@ -133,6 +134,7 @@ export function createProgram(): Command {
       );
     });
 
+  program.addCommand(projectsCommand());
   program.addCommand(hooksCommand());
 
   return program;

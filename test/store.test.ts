@@ -31,7 +31,12 @@ const allowed: Record<string, string[]> = {
     'ended_at',
     'end_reason',
     'waiting_agent_id',
+    'start_cwd',
+    'workspace',
   ],
+  projects: ['id', 'name', 'status', 'notes', 'created_at'], // the notes are the user's own, typed in the console
+  project_repos: ['key', 'project_id'],
+  workspaces: ['path', 'key', 'git', 'root', 'remote', 'branch', 'worktree', 'project_id'],
   session_events: ['id', 'session_id', 'at', 'name', 'detail'],
   transcripts: ['path', 'inode', 'offset', 'parser'],
   usage_samples: [
@@ -44,6 +49,7 @@ const allowed: Record<string, string[]> = {
     'output',
     'cache_read',
     'cache_write',
+    'workspace',
   ],
 };
 

@@ -121,6 +121,8 @@ export function createSession(signal: Signal): Session {
     waitingFor: waiting ? (signal.reason ?? idlePrompt) : null,
     waitingAgentId: waiting ? (signal.agentId ?? null) : null,
     cwd: signal.cwd ?? null,
+    startCwd: signal.agentId ? null : (signal.cwd ?? null),
+    workspace: null,
     branch: signal.branch ?? null,
     transcriptPath: signal.transcriptPath ?? null,
     model: signal.agentId ? null : (signal.model ?? null),
@@ -148,6 +150,9 @@ export function applySignal(session: Session, signal: Signal): SessionPatch {
     Object.assign(patch, { [key]: value });
   }
   if (signal.at < session.startedAt) patch.startedAt = signal.at;
+  if (signal.cwd && !signal.agentId && (session.startCwd === null || signal.at < session.startedAt)) {
+    patch.startCwd = signal.cwd;
+  }
   if (signal.kind !== 'note' && signal.reason !== idlePrompt && signal.at > session.lastActivityAt) {
     patch.lastActivityAt = signal.at;
   }

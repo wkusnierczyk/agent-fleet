@@ -1,13 +1,18 @@
 import { chmodSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, sep } from 'node:path';
 import Database from 'better-sqlite3';
 import type {
+  FiledWorkspace,
+  InboxItem,
+  Project,
   Session,
   SessionEvent,
   SessionPatch,
   SessionSummary,
+  SettableStatus,
   TranscriptPosition,
   UsageSample,
+  Workspace,
 } from '../model.ts';
 import { migrations } from './migrations.ts';
 
@@ -18,6 +23,8 @@ const sessionColumns = {
   waitingFor: 'waiting_for',
   waitingAgentId: 'waiting_agent_id',
   cwd: 'cwd',
+  startCwd: 'start_cwd',
+  workspace: 'workspace',
   branch: 'branch',
   transcriptPath: 'transcript_path',
   model: 'model',
@@ -136,8 +143,9 @@ export class Store {
   recordUsage(sample: UsageSample): void {
     this.db
       .prepare(
-        `INSERT INTO usage_samples (session_id, request_id, at, model, agent_id, input, output, cache_read, cache_write)
-         VALUES (@sessionId, @requestId, @at, @model, @agentId, @input, @output, @cacheRead, @cacheWrite)
+        `INSERT INTO usage_samples (session_id, request_id, at, model, agent_id, input, output, cache_read, cache_write, workspace)
+         VALUES (@sessionId, @requestId, @at, @model, @agentId, @input, @output, @cacheRead, @cacheWrite,
+                 (SELECT workspace FROM sessions WHERE id = @sessionId))
          ON CONFLICT (request_id) DO UPDATE SET
            at = min(at, excluded.at),
            model = coalesce(model, excluded.model),
@@ -164,5 +172,135 @@ export class Store {
         'INSERT OR REPLACE INTO transcripts (path, inode, offset, parser) VALUES (@path, @inode, @offset, @parser)',
       )
       .run(position);
+  }
+
+  /** Adds a workspace or brings it up to date, and files it under the project that has its repository. */
+  saveWorkspace(workspace: Workspace): void {
+    this.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO workspaces (path, key, git, root, remote, branch, worktree)
+           VALUES (@path, @key, @git, @root, @remote, @branch, @worktree)
+           ON CONFLICT (path) DO UPDATE SET key = excluded.key, git = excluded.git, root = excluded.root,
+             remote = excluded.remote, branch = excluded.branch, worktree = excluded.worktree`,
+        )
+        .run({ ...workspace, git: Number(workspace.git), worktree: Number(workspace.worktree) });
+      this.#file(workspace.path);
+    });
+  }
+
+  workspace(path: string): FiledWorkspace | undefined {
+    return this.#workspaces('WHERE path = ?', path)[0];
+  }
+
+  workspaces(): FiledWorkspace[] {
+    return this.#workspaces('ORDER BY path');
+  }
+
+  #workspaces(clause: string, ...values: unknown[]): FiledWorkspace[] {
+    const rows = this.db
+      .prepare<unknown[], Omit<FiledWorkspace, 'git' | 'worktree'> & { git: number; worktree: number }>(
+        `SELECT path, key, git, root, remote, branch, worktree, project_id AS projectId FROM workspaces ${clause}`,
+      )
+      .all(...values);
+    return rows.map((row) => ({ ...row, git: row.git === 1, worktree: row.worktree === 1 }));
+  }
+
+  /** Puts a session in a workspace. Its usage so far goes there too, unless it ran in an earlier one. */
+  setSessionWorkspace(sessionId: string, path: string): void {
+    this.transaction(() => {
+      this.db.prepare('UPDATE sessions SET workspace = ? WHERE id = ?').run(path, sessionId);
+      this.db
+        .prepare('UPDATE usage_samples SET workspace = ? WHERE session_id = ? AND workspace IS NULL')
+        .run(path, sessionId);
+    });
+  }
+
+  /** Works out the project of one workspace, or of all: the owner of its key, or of the nearest directory above. */
+  #file(path?: string): void {
+    const rules = this.db
+      .prepare<[], { key: string; projectId: number }>(
+        'SELECT key, project_id AS projectId FROM project_repos',
+      )
+      .all();
+    const update = this.db.prepare('UPDATE workspaces SET project_id = ? WHERE path = ?');
+    for (const workspace of path === undefined
+      ? this.workspaces()
+      : this.#workspaces('WHERE path = ?', path)) {
+      const under = (key: string) =>
+        key === workspace.key || (!workspace.git && workspace.key.startsWith(key + sep));
+      const owner = rules.filter((rule) => under(rule.key)).sort((a, b) => b.key.length - a.key.length)[0];
+      update.run(owner?.projectId ?? null, workspace.path);
+    }
+  }
+
+  projects(): Project[] {
+    const repos = this.db
+      .prepare<[], { key: string; projectId: number }>(
+        'SELECT key, project_id AS projectId FROM project_repos ORDER BY key',
+      )
+      .all();
+    return this.db
+      .prepare<[], Omit<Project, 'repos'>>(
+        'SELECT id, name, status, notes, created_at AS createdAt FROM projects ORDER BY name',
+      )
+      .all()
+      .map((project) => ({
+        ...project,
+        repos: repos.filter((repo) => repo.projectId === project.id).map((repo) => repo.key),
+      }));
+  }
+
+  project(id: number): Project | undefined {
+    return this.projects().find((project) => project.id === id);
+  }
+
+  addProject(project: { name: string; status: SettableStatus; notes: string; createdAt: number }): number {
+    const { lastInsertRowid } = this.db
+      .prepare(
+        'INSERT INTO projects (name, status, notes, created_at) VALUES (@name, @status, @notes, @createdAt)',
+      )
+      .run(project);
+    return Number(lastInsertRowid);
+  }
+
+  updateProject(id: number, change: { name?: string; status?: SettableStatus; notes?: string }): void {
+    this.db
+      .prepare(
+        `UPDATE projects SET name = coalesce(@name, name), status = coalesce(@status, status),
+           notes = coalesce(@notes, notes) WHERE id = @id`,
+      )
+      .run({ id, name: null, status: null, notes: null, ...change });
+  }
+
+  /** Deletes a project. Its workspaces go back to the inbox; their sessions and usage stay. */
+  removeProject(id: number): void {
+    this.db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+    this.#file();
+  }
+
+  /** Gives a repository or directory to a project, taking it from the one that had it. Null takes it away. */
+  fileRepo(key: string, projectId: number | null): void {
+    this.transaction(() => {
+      if (projectId === null) this.db.prepare('DELETE FROM project_repos WHERE key = ?').run(key);
+      else
+        this.db
+          .prepare('INSERT OR REPLACE INTO project_repos (key, project_id) VALUES (?, ?)')
+          .run(key, projectId);
+      this.#file();
+    });
+  }
+
+  /** What no project has, the most recently used first. */
+  inbox(): InboxItem[] {
+    return this.db
+      .prepare<[], { key: string; paths: string; sessions: number; lastActivityAt: number }>(
+        `SELECT w.key, json_group_array(DISTINCT w.path) AS paths, count(*) AS sessions,
+                max(s.last_activity_at) AS lastActivityAt
+           FROM workspaces w JOIN sessions s ON s.workspace = w.path
+          WHERE w.project_id IS NULL GROUP BY w.key ORDER BY lastActivityAt DESC`,
+      )
+      .all()
+      .map((item) => ({ ...item, paths: JSON.parse(item.paths) as string[] }));
   }
 }

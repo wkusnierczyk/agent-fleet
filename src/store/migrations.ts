@@ -77,4 +77,41 @@ export const migrations: readonly string[] = [
     parser  INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID;
   `,
+  // Projects, and the workspaces sessions run in.
+  `
+  CREATE TABLE projects (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    -- What the user set. 'progressing' is derived from the sessions and never stored.
+    status     TEXT NOT NULL CHECK (status IN ('pending', 'planned', 'parked', 'complete')),
+    notes      TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  ) STRICT;
+
+  -- What belongs to a project: a repository by its key, or a directory that is none by its path.
+  CREATE TABLE project_repos (
+    key        TEXT PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects (id) ON DELETE CASCADE
+  ) STRICT, WITHOUT ROWID;
+
+  CREATE TABLE workspaces (
+    path       TEXT PRIMARY KEY,
+    key        TEXT NOT NULL,
+    git        INTEGER NOT NULL CHECK (git IN (0, 1)),
+    root       TEXT NOT NULL,
+    remote     TEXT,
+    branch     TEXT,
+    worktree   INTEGER NOT NULL CHECK (worktree IN (0, 1)),
+    project_id INTEGER REFERENCES projects (id) ON DELETE SET NULL
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX workspaces_by_project ON workspaces (project_id);
+
+  ALTER TABLE sessions ADD COLUMN start_cwd TEXT;
+  UPDATE sessions SET start_cwd = cwd;
+  ALTER TABLE sessions ADD COLUMN workspace TEXT REFERENCES workspaces (path);
+  CREATE INDEX sessions_by_workspace ON sessions (workspace);
+
+  ALTER TABLE usage_samples ADD COLUMN workspace TEXT REFERENCES workspaces (path);
+  CREATE INDEX usage_samples_by_workspace ON usage_samples (workspace, at);
+  `,
 ];
