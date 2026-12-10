@@ -1,4 +1,4 @@
-import type { Session } from './model.ts';
+import type { Action, ControlPlan, Mechanism, Operation, Session } from './model.ts';
 
 /** How the command and the pages write things. Nothing here needs Node. */
 
@@ -35,3 +35,42 @@ export function sessionState({ state, waitingFor }: Pick<Session, 'state' | 'wai
 
 const windows: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' };
 export const windowName = (name: string): string => windows[name] ?? name.replaceAll('_', ' ');
+
+const ways: Record<Mechanism, string> = {
+  hook: 'at its next tool call',
+  tmux: 'now, with keys in its tmux pane',
+  iterm2: 'now, with keys in its iTerm2 tab',
+  signal: 'now, with a signal to its process',
+};
+
+/** How an operation would be done, as the end of a sentence; the reason when it is refused. */
+export function describePlan(operation: Operation, plan: ControlPlan): string {
+  if ('refused' in plan) return plan.refused;
+  const [first, second] = plan.mechanisms;
+  if (operation === 'stop' && first === 'hook' && second === 'signal') {
+    return 'once its next tool call has ended the turn, or after ten seconds';
+  }
+  return first ? ways[first] : '';
+}
+
+const done: Record<Operation, string> = {
+  interrupt: 'Interrupted',
+  stop: 'Stopped',
+  message: 'Message delivered',
+};
+const wanted: Record<Operation, string> = { interrupt: 'Interrupt', stop: 'Stop', message: 'Message' };
+const through: Record<Mechanism, string> = {
+  hook: 'hooks',
+  tmux: 'tmux',
+  iterm2: 'iTerm2',
+  signal: 'a signal',
+};
+
+/** What became of an action, in a sentence. */
+export function describeAction({ operation, mechanism, outcome, reason }: Action): string {
+  const by = mechanism ? ` through ${through[mechanism]}` : '';
+  const why = reason ? ` ${reason}` : '';
+  if (outcome === 'done') return `${done[operation]}${by}.${why}`;
+  if (outcome === 'pending') return `${wanted[operation]} waits for its next tool call.`;
+  return `${wanted[operation]} ${outcome}${outcome === 'failed' ? by : ''}:${why || ' no reason was given.'}`;
+}

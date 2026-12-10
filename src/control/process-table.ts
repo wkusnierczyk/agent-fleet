@@ -12,15 +12,22 @@ export interface ProcessRow {
   command: string;
 }
 
-/** Reads `ps -axo pid=,ppid=,lstart=,tty=,comm=`, as macOS and Linux write it. */
+/** What `ps` is asked for. */
+export const psColumns = ['-axo', 'pid=,ppid=,stat=,lstart=,tty=,comm='];
+
+/**
+ * Reads what `ps` gives for `psColumns`, as macOS and Linux write it. A process that has ended, and only
+ * waits for its parent to take note, is left out.
+ */
 export function readProcesses(text: string): Map<number, ProcessRow> {
   const rows = new Map<number, ProcessRow>();
   for (const line of text.split('\n')) {
-    const found = /^\s*(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(\S+)\s+(.*\S)\s*$/.exec(
-      line,
-    );
+    const found =
+      /^\s*(\d+)\s+(\d+)\s+([^\sZ]\S*)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(\S+)\s+(.*\S)\s*$/.exec(
+        line,
+      );
     if (!found) continue;
-    const [, pid, parent, started = '', tty = '', command = ''] = found;
+    const [, pid, parent, , started = '', tty = '', command = ''] = found;
     rows.set(Number(pid), {
       pid: Number(pid),
       parent: Number(parent),
@@ -79,7 +86,7 @@ export class ProcessTable {
   async poll(now: () => number = Date.now): Promise<void> {
     const sessions = this.#store.sessions().filter(({ pid }) => pid !== null);
     if (sessions.length === 0) return;
-    const ps = await this.#run('ps', ['-axo', 'pid=,ppid=,lstart=,tty=,comm=']);
+    const ps = await this.#run('ps', psColumns);
     if (ps.code !== 0) return;
     const processes = readProcesses(ps.out);
     if (!processes.has(process.pid)) return; // not a list to draw conclusions from
@@ -91,10 +98,9 @@ export class ProcessTable {
       const session = this.#store.session(id);
       if (!session || session.state === 'ended' || pid === null || session.pid !== pid) continue;
       const row = processes.get(pid);
-      if (!row) continue; // the sweep sees to one that is gone
-      const reused =
-        session.pidStartedAt !== null && Math.abs(row.startedAt - session.pidStartedAt) > sameStartMs;
-      if (reused) {
+      const another =
+        row && session.pidStartedAt !== null && Math.abs(row.startedAt - session.pidStartedAt) > sameStartMs;
+      if (!row || another) {
         const ended = {
           state: 'ended',
           waitingFor: null,

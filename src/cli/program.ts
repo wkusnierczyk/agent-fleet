@@ -17,6 +17,7 @@ import { GitHub } from '../trackers/github.ts';
 import { version } from '../version.ts';
 import { Client } from './client.ts';
 import { configCommand } from './config.ts';
+import { controlCommands } from './control.ts';
 import { sessionTable } from './format.ts';
 import { limitsCommand, statusLineCommand } from './limits.ts';
 import { projectsCommand } from './projects.ts';
@@ -162,6 +163,7 @@ export function createProgram(): Command {
         .unref();
     });
 
+  for (const command of controlCommands()) program.addCommand(command);
   program.addCommand(usageCommand());
   program.addCommand(limitsCommand());
   program.addCommand(statusLineCommand());
