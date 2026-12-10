@@ -38,6 +38,7 @@ const allowed: Record<string, string[]> = {
   project_repos: ['key', 'project_id'],
   workspaces: ['path', 'key', 'git', 'root', 'remote', 'branch', 'worktree', 'project_id'],
   session_events: ['id', 'session_id', 'at', 'name', 'detail'],
+  limit_readings: ['provider', 'window', 'at', 'used', 'resets_at'],
   transcripts: ['path', 'inode', 'offset', 'parser'],
   usage_samples: [
     'request_id',

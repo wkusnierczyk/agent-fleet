@@ -138,3 +138,33 @@ export interface UsageFilter {
 export interface BurnRate extends TokenCounts {
   minutes: number;
 }
+
+/** A plan's window, such as `five_hour`. */
+export interface LimitWindow {
+  name: string;
+  /** In percent of what the plan allows. */
+  used: number;
+  resetsAt: number | null;
+}
+
+export interface LimitReading {
+  /** When it was true, which can be well before it was read. */
+  at: number;
+  windows: LimitWindow[];
+}
+
+export interface LimitStatus {
+  provider: string;
+  /** Who said it; null when nobody did. */
+  source: string | null;
+  readAt: number | null;
+  /** Empty when the limits are unknown. */
+  windows: (LimitWindow & {
+    /** When it runs out at the pace of the last half hour; null when it does not before it resets. */
+    projectedAt: number | null;
+    /** When the window began; null when its length is not known. */
+    from: number | null;
+    /** What each project used in it. */
+    usage: UsageSum[];
+  })[];
+}

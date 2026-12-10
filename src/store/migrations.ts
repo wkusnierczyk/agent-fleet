@@ -118,4 +118,14 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE usage_samples ADD COLUMN cost REAL;
   `,
+  `
+  CREATE TABLE limit_readings (
+    provider  TEXT NOT NULL,
+    window    TEXT NOT NULL,
+    at        INTEGER NOT NULL,
+    used      REAL NOT NULL,
+    resets_at INTEGER,
+    PRIMARY KEY (provider, window, at)
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];

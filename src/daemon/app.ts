@@ -1,6 +1,7 @@
 import type { HttpBindings } from '@hono/node-server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import type { Limits } from '../core/limits.ts';
 import type { UsageSample } from '../model.ts';
 import { type HookEvent, readHookEvent } from '../providers/claude/hook-event.ts';
 import { readApiRequests } from '../providers/claude/telemetry.ts';
@@ -18,6 +19,7 @@ export interface AppOptions {
   /** Lets its holder send hook events and nothing else: the agents' own settings carry it. */
   hookToken: string;
   store: Store;
+  limits: Limits;
   changes: Changes;
   /** Where the work goes that a request leaves for after its reply. */
   queue: WorkQueue;
@@ -35,6 +37,7 @@ export function createApp({
   token,
   hookToken,
   store,
+  limits,
   changes,
   queue,
   onHook,
@@ -55,6 +58,8 @@ export function createApp({
   app.route('/api', projectRoutes(store, now));
 
   app.route('/api', usageRoutes(store, now));
+
+  app.get('/api/limits', (c) => c.json([limits.status(now())]));
 
   // An empty object is a hook reply that changes nothing.
   app.post('/hooks/claude', bodyLimit({ maxSize: maxBody }), async (c) => {

@@ -15,7 +15,9 @@ import {
 } from '../providers/claude/hooks-install.ts';
 import { version } from '../version.ts';
 import { Client } from './client.ts';
+import { configCommand } from './config.ts';
 import { sessionTable } from './format.ts';
+import { limitsCommand, statusLineCommand } from './limits.ts';
 import { projectsCommand } from './projects.ts';
 import { usageCommand } from './usage.ts';
 
@@ -159,6 +161,9 @@ export function createProgram(): Command {
     });
 
   program.addCommand(usageCommand());
+  program.addCommand(limitsCommand());
+  program.addCommand(statusLineCommand());
+  program.addCommand(configCommand());
   program.addCommand(projectsCommand());
   program.addCommand(hooksCommand());
 

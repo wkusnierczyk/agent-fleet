@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 import type {
   FiledWorkspace,
   InboxItem,
+  LimitWindow,
   Project,
   Session,
   SessionEvent,
@@ -57,10 +58,13 @@ export class Store {
   readonly db: Database.Database;
 
   /** Told which kind of record each write changed. */
-  readonly #changed: (kind: 'sessions' | 'projects' | 'usage') => void;
+  readonly #changed: (kind: 'sessions' | 'projects' | 'usage' | 'limits') => void;
 
   /** Opens `path` (`:memory:` in tests) and brings its schema up to date. */
-  constructor(path: string, changed: (kind: 'sessions' | 'projects' | 'usage') => void = () => {}) {
+  constructor(
+    path: string,
+    changed: (kind: 'sessions' | 'projects' | 'usage' | 'limits') => void = () => {},
+  ) {
     this.#changed = changed;
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new Database(path);
@@ -344,5 +348,35 @@ export class Store {
           GROUP BY 1 ORDER BY ${group === 'day' ? '1' : 'output DESC, 1'}`,
       )
       .all({ from: 0, to: Number.MAX_SAFE_INTEGER, ...filter });
+  }
+
+  addLimitReading(reading: {
+    provider: string;
+    window: string;
+    at: number;
+    used: number;
+    resetsAt: number | null;
+  }): void {
+    const { changes } = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO limit_readings (provider, window, at, used, resets_at)
+         VALUES (@provider, @window, @at, @used, @resetsAt)`,
+      )
+      .run(reading);
+    if (changes > 0) this.#changed('limits');
+  }
+
+  /** What was read since `since` of this very window, not of the ones before it. */
+  limitReadings(provider: string, window: LimitWindow, since: number): { at: number; used: number }[] {
+    return this.db
+      .prepare<unknown[], { at: number; used: number }>(
+        `SELECT at, used FROM limit_readings
+          WHERE provider = ? AND window = ? AND at >= ? AND resets_at IS ? ORDER BY at`,
+      )
+      .all(provider, window.name, since, window.resetsAt);
+  }
+
+  pruneLimitReadings(before: number): void {
+    this.db.prepare('DELETE FROM limit_readings WHERE at < ?').run(before);
   }
 }
