@@ -3,6 +3,7 @@ import type { Session, UsageSample } from '../../src/model.ts';
 export const session = (over: Partial<Session> = {}): Session => ({
   id: 's1',
   provider: 'claude',
+  account: null,
   state: 'idle',
   stateAt: 1000,
   waitingFor: null,

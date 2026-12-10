@@ -5,14 +5,15 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Dispatcher } from '../control/dispatcher.ts';
 import type { Parking } from '../control/parking.ts';
-import type { Limits } from '../core/limits.ts';
 import type { ProviderAdapter, ProviderEvent } from '../core/provider.ts';
 import type { UsageSample } from '../model.ts';
 import type { Store } from '../store/store.ts';
 import { version } from '../version.ts';
 import { Access } from './access.ts';
+import type { Accounts } from './accounts.ts';
 import type { Changes } from './changes.ts';
 import type { WorkQueue } from './queue.ts';
+import { accountRoutes } from './routes/accounts.ts';
 import { controlRoutes } from './routes/control.ts';
 import { eventRoutes } from './routes/events.ts';
 import { type Launcher, managedRoutes } from './routes/managed.ts';
@@ -25,8 +26,7 @@ export interface AppOptions {
   /** Lets its holder send hook events and nothing else: the agents' own settings carry it. */
   hookToken: string;
   store: Store;
-  /** One for each account. */
-  limits: readonly Limits[];
+  accounts: Accounts;
   dispatcher: Dispatcher;
   parking: Parking;
   launcher: Launcher;
@@ -63,7 +63,7 @@ export function createApp({
   token,
   hookToken,
   store,
-  limits,
+  accounts,
   dispatcher,
   parking,
   launcher,
@@ -96,7 +96,7 @@ export function createApp({
   app.route('/api', managedRoutes(store, launcher));
   app.route('/api', usageRoutes(store, now));
 
-  app.get('/api/limits', (c) => c.json(limits.map((each) => each.status(now()))));
+  app.route('/api', accountRoutes(accounts, providers, now));
 
   app.post('/hooks/:provider', bodyLimit({ maxSize: maxBody }), async (c) => {
     const provider = providers.get(c.req.param('provider'));

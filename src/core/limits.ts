@@ -1,4 +1,4 @@
-import type { LimitReading, LimitStatus, LimitWindow } from '../model.ts';
+import type { Account, LimitReading, LimitStatus, LimitWindow } from '../model.ts';
 import type { Store } from '../store/store.ts';
 
 /**
@@ -43,13 +43,17 @@ export function projectLimit(
 /** Asks the providers in turn and keeps what the freshest of them says. */
 export class Limits {
   readonly #store: Store;
-  readonly #provider: string;
+  readonly #account: Pick<Account, 'id' | 'name' | 'provider'>;
   readonly #providers: readonly LimitsProvider[];
   #latest: { reading: LimitReading; source: string } | null = null;
 
-  constructor(store: Store, provider: string, providers: readonly LimitsProvider[]) {
+  constructor(
+    store: Store,
+    account: Pick<Account, 'id' | 'name' | 'provider'>,
+    providers: readonly LimitsProvider[],
+  ) {
     this.#store = store;
-    this.#provider = provider;
+    this.#account = account;
     this.#providers = providers;
   }
 
@@ -66,27 +70,29 @@ export class Limits {
     if (!this.#latest) return;
     const { at, windows } = this.#latest.reading;
     for (const { name, used, resetsAt } of windows) {
-      this.#store.addLimitReading({ provider: this.#provider, window: name, at, used, resetsAt });
+      this.#store.addLimitReading({ account: this.#account.id, window: name, at, used, resetsAt });
     }
   }
 
   status(now: number): LimitStatus {
     const { reading, source } = this.#latest ?? {};
+    const { id, name, provider } = this.#account;
     // Once a window has started afresh, what was read of it is of the past.
     const windows = (reading?.windows ?? []).filter(({ resetsAt }) => resetsAt === null || resetsAt > now);
     return {
-      provider: this.#provider,
+      account: { id, name },
+      provider,
       source: source ?? null,
       readAt: reading?.at ?? null,
       windows: windows.map((window) => {
-        const history = this.#store.limitReadings(this.#provider, window, now - trendMs);
+        const history = this.#store.limitReadings(id, window, now - trendMs);
         const length = windowLengths[window.name];
         const from = length && window.resetsAt ? window.resetsAt - length : null;
         return {
           ...window,
           projectedAt: projectLimit(history, window, now),
           from,
-          usage: from === null ? [] : this.#store.usage('project', { from }),
+          usage: from === null ? [] : this.#store.usage('project', { from, accountId: id }),
         };
       }),
     };

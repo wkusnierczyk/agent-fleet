@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname, sep } from 'node:path';
 import Database from 'better-sqlite3';
 import type {
+  Account,
   Action,
   Agent,
   Artifact,
@@ -32,6 +33,7 @@ import { migrations } from './migrations.ts';
 
 const sessionColumns = {
   provider: 'provider',
+  account: 'account',
   state: 'state',
   stateAt: 'state_at',
   waitingFor: 'waiting_for',
@@ -71,6 +73,7 @@ export type ProjectChange = Partial<Pick<Project, keyof typeof projectColumns>>;
 /** The SQL for what each group sums by. */
 const usageKeys: Record<UsageGroup, string> = {
   project: 'w.project_id',
+  account: 's.account',
   session: 'u.session_id',
   workspace: 'u.workspace',
   agent: 'u.agent_id',
@@ -388,16 +391,18 @@ export class Store {
                 sum(u.cache_read) AS cacheRead, sum(u.cache_write) AS cacheWrite,
                 coalesce(sum(u.cost), 0) AS cost, count(u.cost) AS costedRequests
            FROM usage_samples u LEFT JOIN workspaces w ON w.path = u.workspace
+                JOIN sessions s ON s.id = u.session_id
           WHERE u.at >= @from AND u.at < @to
             ${filter.sessionId === undefined ? '' : 'AND u.session_id = @sessionId'}
             ${filter.projectId === undefined ? '' : 'AND w.project_id = @projectId'}
+            ${filter.accountId === undefined ? '' : 'AND s.account = @accountId'}
           GROUP BY 1 ORDER BY ${group === 'day' ? '1' : 'output DESC, 1'}`,
       )
       .all({ from: 0, to: Number.MAX_SAFE_INTEGER, ...filter });
   }
 
   addLimitReading(reading: {
-    provider: string;
+    account: number;
     window: string;
     at: number;
     used: number;
@@ -405,21 +410,21 @@ export class Store {
   }): void {
     const { changes } = this.db
       .prepare(
-        `INSERT OR IGNORE INTO limit_readings (provider, window, at, used, resets_at)
-         VALUES (@provider, @window, @at, @used, @resetsAt)`,
+        `INSERT OR IGNORE INTO limit_readings (account, window, at, used, resets_at)
+         VALUES (@account, @window, @at, @used, @resetsAt)`,
       )
       .run(reading);
     if (changes > 0) this.#changed('limits');
   }
 
   /** What was read since `since` of this very window, not of the ones before it. */
-  limitReadings(provider: string, window: LimitWindow, since: number): { at: number; used: number }[] {
+  limitReadings(account: number, window: LimitWindow, since: number): { at: number; used: number }[] {
     return this.db
       .prepare<unknown[], { at: number; used: number }>(
         `SELECT at, used FROM limit_readings
-          WHERE provider = ? AND window = ? AND at >= ? AND resets_at IS ? ORDER BY at`,
+          WHERE account = ? AND window = ? AND at >= ? AND resets_at IS ? ORDER BY at`,
       )
-      .all(provider, window.name, since, window.resetsAt);
+      .all(account, window.name, since, window.resetsAt);
   }
 
   pruneLimitReadings(before: number): void {
@@ -657,5 +662,30 @@ export class Store {
       )
       .run();
     if (changes > 0) this.#changed('projects');
+  }
+
+  accounts(): Account[] {
+    return this.db
+      .prepare<[], Account>(
+        'SELECT id, name, provider, directory, plan, created_at AS createdAt FROM accounts ORDER BY id',
+      )
+      .all();
+  }
+
+  addAccount(account: Omit<Account, 'id'>): number {
+    this.#changed('limits');
+    const { lastInsertRowid } = this.db
+      .prepare(
+        `INSERT INTO accounts (name, provider, directory, plan, created_at)
+         VALUES (@name, @provider, @directory, @plan, @createdAt)`,
+      )
+      .run(account);
+    return Number(lastInsertRowid);
+  }
+
+  removeAccount(id: number): void {
+    this.#changed('limits');
+    this.#changed('sessions');
+    this.db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
   }
 }

@@ -11,7 +11,6 @@ import { type Run, run } from '../control/run.ts';
 import { StopDriver } from '../control/stop.ts';
 import { Tmux } from '../control/tmux.ts';
 import { Correlator } from '../core/correlator.ts';
-import { Limits } from '../core/limits.ts';
 import type { ManagedDriver, ProviderAdapter, ProviderEvent, Replies } from '../core/provider.ts';
 import { type TrackerProvider, WorkPoller } from '../core/work.ts';
 import { WorkspaceTracker } from '../core/workspaces.ts';
@@ -19,10 +18,11 @@ import type { AccountSource, Session, UsageSample } from '../model.ts';
 import { databasePath, endpointPath, hookTokenPath, tokenPath } from '../paths.ts';
 import { allProviders } from '../providers/index.ts';
 import { Store } from '../store/store.ts';
+import { Accounts } from './accounts.ts';
 import { createApp } from './app.ts';
 import { Changes } from './changes.ts';
 import { WorkQueue } from './queue.ts';
-import type { Launcher } from './routes/managed.ts';
+import { LaunchError, type Launcher } from './routes/managed.ts';
 import { loadToken } from './token.ts';
 
 export const defaultPort = 4711;
@@ -51,7 +51,7 @@ export interface DaemonOptions {
   host?: string;
   /** The agent programs the daemon knows; all there are when left out. */
   providers?: readonly ProviderAdapter[];
-  /** The accounts whose sessions to follow; none when left out. */
+  /** Added, under the name of its provider, where the provider has no account yet. */
   accounts?: readonly AccountSource[];
   /** Where issues and pull requests are asked for; nowhere when left out. */
   trackers?: readonly TrackerProvider[];
@@ -103,7 +103,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const takeHook = (event: ProviderEvent, halted: boolean) =>
     store.transaction(() => {
       const { sessionId, at, name, detail, findings, signal } = event;
-      correlator.signal(signal);
+      const account = accounts.holding(signal.provider, signal.transcriptPath);
+      correlator.signal({ ...signal, account });
       // No event tells when a hook's reply ends the turn.
       if (halted) correlator.signal({ ...signal, kind: 'finished' });
       for (const finding of findings) store.addFinding(sessionId, finding);
@@ -120,13 +121,17 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const providers = new Map(
     (options.providers ?? allProviders()).map((provider) => [provider.name, provider]),
   );
-  const context = { store, correlator, home, log, exists: options.processExists };
-  const accounts = (options.accounts ?? []).flatMap((source) => {
-    const adapter = providers.get(source.provider)?.open(source, context);
-    if (!adapter) log(`no such provider: ${source.provider}`);
-    return adapter ? [{ source, adapter }] : [];
+  // The usual accounts are added once; after that the user says which there are.
+  for (const source of options.accounts ?? []) {
+    if (store.accounts().some(({ provider }) => provider === source.provider)) continue;
+    store.addAccount({ ...source, name: source.provider, plan: null, createdAt: Date.now() });
+  }
+  const accounts = new Accounts({
+    store,
+    correlator,
+    providers,
+    context: { home, log, exists: options.processExists },
   });
-  const limits = accounts.map(({ source, adapter }) => new Limits(store, source.provider, adapter.limits));
 
   const replies = new Map<string, Replies>();
   for (const provider of providers.values()) {
@@ -134,11 +139,15 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     if (opened) replies.set(provider.name, opened);
   }
   const managerOf = (sessionId: string): ManagedDriver | undefined =>
-    accounts.map(({ adapter }) => adapter.managed).find((managed) => managed?.has(sessionId)) ?? undefined;
+    accounts
+      .all()
+      .map(({ adapter }) => adapter.managed)
+      .find((managed) => managed?.has(sessionId)) ?? undefined;
   const isManaged = (sessionId: string) => managerOf(sessionId) !== undefined;
   correlator.isRunning = isManaged;
   const live = (sessionId: string): LiveStatus | null => {
-    for (const { adapter } of accounts) {
+    const own = accounts.of(sessionId);
+    for (const { adapter } of own ? [own] : accounts.all()) {
       const status = adapter.live(sessionId);
       if (status) return status;
     }
@@ -164,27 +173,27 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       signal: new StopDriver({ run: commands }),
     },
   });
-  const accountOf = (sessionId: string) => {
-    const provider = store.session(sessionId)?.provider;
-    return accounts.find(({ source }) => source.provider === provider)?.adapter;
-  };
-  const resume = (sessionId: string) => accountOf(sessionId)?.resume(sessionId) ?? null;
+  const resume = (sessionId: string) => accounts.of(sessionId)?.adapter.resume(sessionId) ?? null;
   const parking = new Parking({ store, dispatcher, run: commands, resume });
   const launcher: Launcher = {
     managerOf,
     async launch(request) {
-      const account = request.resume
-        ? accountOf(request.resume)
-        : accounts.find(({ adapter }) => adapter.managed)?.adapter;
-      if (!account?.managed) throw new Error('there is no account to run it with');
-      return account.managed.launch(request);
+      const able = accounts.all().filter(({ adapter }) => adapter.managed);
+      const own = request.resume ? accounts.of(request.resume) : undefined;
+      const wanted = own ?? able.find(({ account }) => account.id === request.account);
+      const chosen = wanted ?? (able.length === 1 && request.account === undefined ? able[0] : undefined);
+      if (!chosen?.adapter.managed) {
+        const names = able.map(({ account }) => account.name).join(', ');
+        throw new LaunchError(able.length > 1 ? `say on which account: ${names}` : 'no account can run it');
+      }
+      return chosen.adapter.managed.launch(request);
     },
   };
   const app = createApp({
     token,
     hookToken,
     store,
-    limits,
+    accounts,
     dispatcher,
     parking,
     launcher,
@@ -226,16 +235,16 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     tabled = tabled.then(() => table.poll()).catch((error) => log(`process table not read: ${error}`));
   }, tableEveryMs);
   const poll = () => {
-    for (const { adapter } of accounts) adapter.poll();
+    for (const { adapter } of accounts.all()) adapter.poll();
     correlator.sweep(Date.now());
     for (const each of replies.values()) each.sweep(Date.now());
     store.forgetResumed();
   };
   queue.add(poll);
   const poller = setInterval(() => queue.add(poll), pollEveryMs);
-  for (const { adapter } of accounts) adapter.start();
+  accounts.start();
   void workspaces.placeAll();
-  const pollLimits = () => Promise.all(limits.map((each) => each.poll(Date.now())));
+  const pollLimits = () => Promise.all(accounts.all().map(({ limits }) => limits.poll(Date.now())));
   let limitsPolled = pollLimits();
   const limitsPoller = setInterval(() => {
     limitsPolled = pollLimits();
@@ -286,7 +295,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       });
       await queue.drained();
       for (const each of replies.values()) each.close(Date.now());
-      await Promise.all(accounts.map(({ adapter }) => adapter.stop()));
+      await accounts.stop();
       await dispatcher.settled();
       await workspaces.stop();
       if (readEndpoint(home)?.url === url) rmSync(endpointPath(home), { force: true });

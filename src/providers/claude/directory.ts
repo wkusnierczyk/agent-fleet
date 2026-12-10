@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const usual = (): string => join(homedir(), '.claude');
 
@@ -14,6 +15,10 @@ export const directoryEnv = (directory: string): Record<string, string> =>
 
 /** Where `fleet statusline` saves the plan's limits of a config directory's account. */
 export function rateLimitsPath(home: string, directory: string): string {
-  const which = createHash('sha256').update(directory).digest('hex').slice(0, 12);
+  let place = resolve(directory);
+  try {
+    place = realpathSync(place); // the status line may know it by another name
+  } catch {}
+  const which = createHash('sha256').update(place).digest('hex').slice(0, 12);
   return join(home, 'rate-limits', `${which}.json`);
 }

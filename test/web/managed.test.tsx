@@ -57,6 +57,24 @@ describe('starting a session', () => {
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Start a session' })).toBeNull());
   });
 
+  test('asks on which account, when there are several', async () => {
+    const account = { provider: 'claude', directory: '/c', plan: null, createdAt: 0 };
+    const accounts = [
+      { id: 1, name: 'home', ...account },
+      { id: 2, name: 'work', ...account },
+    ];
+    const daemon = await open({ account: 2 }, { '/accounts': accounts, 'POST /launch': { sessionId: id } });
+    await waitFor(() => expect(screen.getByRole('row', { name: /aaaaaaaa/ }).textContent).toContain('work'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Start a session…' }));
+    await userEvent.type(screen.getByLabelText(/What to do/), 'Fix it');
+    await userEvent.selectOptions(screen.getByLabelText(/What it may do/), 'default');
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(daemon.requests).toEqual([]); // not before an account is chosen
+    await userEvent.selectOptions(screen.getByLabelText(/On which account/), 'work');
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(daemon.requests[0]?.body).toMatchObject({ account: 2 });
+  });
+
   test('keeps what was written when it is refused', async () => {
     await open({}, { 'POST /launch': Response.json({ error: 'not a directory' }, { status: 400 }) });
     await userEvent.click(await screen.findByRole('button', { name: 'Start a session…' }));

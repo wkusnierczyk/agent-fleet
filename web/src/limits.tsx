@@ -62,8 +62,8 @@ export function Limits({
   return (
     <section className="limits" aria-label="Plan limits">
       {limits.map((limit) => (
-        <div className="account" key={limit.provider}>
-          <h2>{limit.provider}</h2>
+        <div className="account" key={limit.account.id}>
+          <h2>{limit.account.name}</h2>
           {limit.windows.length === 0 ? (
             <p className="unknown">
               Limits unknown. They come from Claude Code’s status line: see{' '}

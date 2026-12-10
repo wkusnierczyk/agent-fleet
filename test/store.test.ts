@@ -39,6 +39,7 @@ const allowed: Record<string, string[]> = {
     'surface',
     'pane',
     'managed',
+    'account',
   ],
   projects: ['id', 'name', 'status', 'notes', 'created_at', 'issue_label', 'issue_milestone', 'parked_from'], // the notes are the user's own, typed in the console
   tracked_repos: ['repo', 'checked_at', 'error', 'open_issues', 'open_prs', 'closed_issues', 'merged_prs'],
@@ -66,7 +67,8 @@ const allowed: Record<string, string[]> = {
   actions: ['id', 'session_id', 'operation', 'mechanism', 'outcome', 'reason', 'requested_at', 'finished_at'],
   artifacts: ['session_id', 'kind', 'link', 'first_at', 'last_at'],
   parked_sessions: ['session_id', 'project_id', 'directory', 'parked_at'],
-  limit_readings: ['provider', 'window', 'at', 'used', 'resets_at'],
+  accounts: ['id', 'name', 'provider', 'directory', 'plan', 'created_at'],
+  limit_readings: ['account', 'window', 'at', 'used', 'resets_at'],
   transcripts: ['path', 'inode', 'offset', 'parser'],
   usage_samples: [
     'request_id',

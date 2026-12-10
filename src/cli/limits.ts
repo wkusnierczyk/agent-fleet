@@ -18,12 +18,12 @@ export function limitsCommand(): Command {
         (await client.get<Project[]>('/api/projects')).map(({ id, name }) => [id, name]),
       );
       const now = Date.now();
-      for (const { provider, source, readAt, windows } of all) {
+      for (const { account, source, readAt, windows } of all) {
         if (windows.length === 0 || readAt === null) {
-          console.log(`${provider}: unknown. See the README on how the console learns the limits.`);
+          console.log(`${account.name}: unknown. See the README on how the console learns the limits.`);
           continue;
         }
-        console.log(`${provider}, from the ${source}, ${shortAge(now - readAt)} ago`);
+        console.log(`${account.name}, from the ${source}, ${shortAge(now - readAt)} ago`);
         console.log(
           table(
             ['WINDOW', 'USED', 'RESETS IN', 'RUNS OUT IN', 'MOST OUTPUT'],

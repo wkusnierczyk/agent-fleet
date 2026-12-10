@@ -3,7 +3,7 @@ import type { Driver } from '../control/dispatcher.ts';
 import type { LiveStatus } from '../control/plan.ts';
 import type { AccountSource, Finding, LaunchRequest, ManagedStatus, UsageSample } from '../model.ts';
 import type { Store } from '../store/store.ts';
-import type { Correlator } from './correlator.ts';
+import type { SignalSink } from './correlator.ts';
 import type { LimitsProvider } from './limits.ts';
 import type { Signal } from './session-state.ts';
 
@@ -34,7 +34,7 @@ export interface ProviderAdapter {
 
 export interface ProviderContext {
   store: Store;
-  correlator: Correlator;
+  correlator: SignalSink;
   /** The console's own directory. */
   home: string;
   log: (message: string) => void;

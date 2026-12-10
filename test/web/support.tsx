@@ -14,6 +14,7 @@ export const summary = (over: Partial<SessionSummary> = {}): SessionSummary => (
   ...{
     id: 's1',
     provider: 'claude',
+    account: null,
     state: 'working',
     stateAt: ago(1),
     waitingFor: null,

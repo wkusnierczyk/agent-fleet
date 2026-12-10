@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline/promises';
 import { Command } from 'commander';
 import { describeAction, describePlan, shortAge } from '../format.ts';
 import {
+  type Account,
   type Action,
   type ControlPlan,
   launchModes,
@@ -135,17 +136,30 @@ export function controlCommands(): Command[] {
       .argument('<prompt...>')
       .requiredOption('--mode <mode>', `how much it may do without asking: ${launchModes.join(', ')}`)
       .option('--model <model>')
+      .option('--account <name>', 'the account to run it on, when there are several')
       .option('--resume <session>', 'go on with this session, which has ended; its whole id')
       .description('start a session that the daemon runs; what it asks shows in the console')
       .action(
         async (
           directory: string,
           words: string[],
-          options: { mode: string; model?: string; resume?: string },
+          options: { mode: string; model?: string; resume?: string; account?: string },
         ) => {
-          const { mode: permissionMode, model, resume } = options;
-          const body = { cwd: resolve(directory), prompt: words.join(' '), permissionMode, model, resume };
-          const { sessionId } = await connect().send<{ sessionId: string }>('POST', '/api/launch', body);
+          const { mode: permissionMode, model, resume, account: name } = options;
+          const client = connect();
+          const accounts = name === undefined ? [] : await client.get<Account[]>('/api/accounts');
+          const account = accounts.find((each) => each.name.toLowerCase() === name?.toLowerCase())?.id;
+          if (name !== undefined && account === undefined)
+            throw new CliError(`There is no account named ${name}.`);
+          const body = {
+            cwd: resolve(directory),
+            prompt: words.join(' '),
+            permissionMode,
+            model,
+            resume,
+            account,
+          };
+          const { sessionId } = await client.send<{ sessionId: string }>('POST', '/api/launch', body);
           console.log(`Started ${sessionId}. See it with: fleet open`);
         },
       ),

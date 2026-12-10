@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import {
+  type Account,
   type LaunchMode,
   launchModes,
   type ManagedStatus,
@@ -126,11 +127,13 @@ const modes: Record<LaunchMode, string> = {
 /** Starts a session, or goes on with one that has ended. */
 export function Launch({
   directories,
+  accounts,
   resume,
   onLaunched,
   onCancel,
 }: {
   directories: string[];
+  accounts: Account[];
   resume: SessionSummary | undefined;
   onLaunched: (sessionId: string) => void;
   onCancel: () => void;
@@ -149,7 +152,7 @@ export function Launch({
         prompt: text('prompt'),
         permissionMode: text('permissionMode'),
         ...(text('model') && { model: text('model') }),
-        ...(resume && { resume: resume.id }),
+        ...(resume ? { resume: resume.id } : text('account') && { account: Number(text('account')) }),
       });
       onLaunched(sessionId);
     } catch (error) {
@@ -174,6 +177,21 @@ export function Launch({
             {directories.map((path) => (
               <option key={path} value={path}>
                 {homePath(path)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!resume && accounts.length > 1 && (
+        <label>
+          On which account{' '}
+          <select name="account" defaultValue="" required>
+            <option value="" disabled>
+              Choose…
+            </option>
+            {accounts.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
               </option>
             ))}
           </select>
