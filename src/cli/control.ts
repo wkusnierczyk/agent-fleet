@@ -1,14 +1,16 @@
+import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Command } from 'commander';
 import { describeAction, describePlan, shortAge } from '../format.ts';
-import type {
-  Action,
-  ControlPlan,
-  Operation,
-  ParkResult,
-  ProjectCard,
-  ResumeResult,
-  SessionSummary,
+import {
+  type Action,
+  type ControlPlan,
+  launchModes,
+  type Operation,
+  type ParkResult,
+  type ProjectCard,
+  type ResumeResult,
+  type SessionSummary,
 } from '../model.ts';
 import { fleetHome } from '../paths.ts';
 import { CliError, Client } from './client.ts';
@@ -58,7 +60,7 @@ async function operate(
   if (action.outcome === 'refused' || action.outcome === 'failed') process.exitCode = 1;
 }
 
-/** `fleet interrupt`, `stop`, `send`, `park`, `resume` and `log`. */
+/** `fleet interrupt`, `stop`, `send`, `park`, `resume`, `launch` and `log`. */
 export function controlCommands(): Command[] {
   return [
     new Command('interrupt')
@@ -127,6 +129,26 @@ export function controlCommands(): Command[] {
           else console.log(command ? command : `${sessionId.slice(0, 8)}: ${reason}`);
         }
       }),
+
+    new Command('launch')
+      .argument('<directory>', 'where the session is to work')
+      .argument('<prompt...>')
+      .requiredOption('--mode <mode>', `how much it may do without asking: ${launchModes.join(', ')}`)
+      .option('--model <model>')
+      .option('--resume <session>', 'go on with this session, which has ended; its whole id')
+      .description('start a session that the daemon runs; what it asks shows in the console')
+      .action(
+        async (
+          directory: string,
+          words: string[],
+          options: { mode: string; model?: string; resume?: string },
+        ) => {
+          const { mode: permissionMode, model, resume } = options;
+          const body = { cwd: resolve(directory), prompt: words.join(' '), permissionMode, model, resume };
+          const { sessionId } = await connect().send<{ sessionId: string }>('POST', '/api/launch', body);
+          console.log(`Started ${sessionId}. See it with: fleet open`);
+        },
+      ),
 
     new Command('log')
       .description('show what was done to sessions from here, the latest first')

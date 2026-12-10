@@ -4,6 +4,7 @@ import {
   type Action,
   type Agent,
   type Artifact,
+  type FiledWorkspace,
   type ProjectCard,
   type ProjectWork,
   type SessionSummary,
@@ -16,6 +17,7 @@ import {
 import { useResource } from './api.ts';
 import { Hint, type SetStatus } from './board.tsx';
 import { ActionLog, ParkControls, SessionControls } from './controls.tsx';
+import { Launch } from './managed.tsx';
 import { Ago, External, homePath, plural, StateMark } from './parts.tsx';
 
 export const tabs = ['sessions', 'tasks', 'issues', 'prs', 'artifacts', 'usage', 'log'] as const;
@@ -52,14 +54,44 @@ function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
   );
 }
 
-function Sessions({ sessions, agents, now }: { sessions: SessionSummary[]; agents: Agent[]; now: number }) {
+function Sessions({
+  sessions,
+  agents,
+  directories,
+  now,
+}: {
+  sessions: SessionSummary[];
+  agents: Agent[];
+  directories: string[];
+  now: number;
+}) {
+  const [launching, setLaunching] = useState<SessionSummary | 'new' | null>(null);
   const [ended, setEnded] = useState(false);
   const [controlled, setControlled] = useState<string | null>(null);
   const running = sessions.filter(({ state }) => state !== 'ended');
   const shown = ended ? sessions : running;
   const past = sessions.length - running.length;
+  const launched = (id: string) => {
+    setLaunching(null);
+    setControlled(id);
+  };
   return (
     <>
+      {launching ? (
+        <Launch
+          key={launching === 'new' ? 'new' : launching.id}
+          directories={directories}
+          resume={launching === 'new' ? undefined : launching}
+          onLaunched={launched}
+          onCancel={() => setLaunching(null)}
+        />
+      ) : (
+        directories.length > 0 && (
+          <button type="button" className="more" onClick={() => setLaunching('new')}>
+            Start a session…
+          </button>
+        )
+      )}
       {shown.length === 0 ? (
         <Nothing>No session is running here.</Nothing>
       ) : (
@@ -74,6 +106,7 @@ function Sessions({ sessions, agents, now }: { sessions: SessionSummary[]; agent
                   <td>
                     <span className="with-mark">
                       <StateMark session={session} /> {sessionState(session)}
+                      {session.managed && <span className="faint">managed</span>}
                     </span>
                   </td>
                   <td>
@@ -96,6 +129,11 @@ function Sessions({ sessions, agents, now }: { sessions: SessionSummary[]; agent
                         onClick={() => setControlled(open ? null : session.id)}
                       >
                         Control
+                      </button>
+                    )}{' '}
+                    {session.state === 'ended' && session.startCwd && (
+                      <button type="button" onClick={() => setLaunching(session)}>
+                        Go on…
                       </button>
                     )}{' '}
                     {session.remoteUrl && <External href={session.remoteUrl}>Open</External>}
@@ -432,6 +470,8 @@ export function ProjectPage({
   const agents = useResource<Agent[]>(`/agents?${scope}`, ['sessions', 'projects']);
   const tasks = useResource<Task[]>(`/tasks?${scope}`, ['sessions', 'projects']);
   const artifacts = useResource<Artifact[]>(`/artifacts?${scope}`, ['sessions', 'projects']);
+  const workspaces = useResource<FiledWorkspace[]>('/workspaces', ['projects']);
+  const directories = (workspaces.data ?? []).filter((w) => w.projectId === project.id).map((w) => w.path);
   const log = useResource<Action[]>(`/actions?${scope}`, ['sessions']);
   const work = useResource<ProjectWork>(`/projects/${project.id}/work`, ['work', 'projects', 'sessions']);
 
@@ -481,7 +521,9 @@ export function ProjectPage({
             {repo}: {error}. {checkedAt > 0 && <>Last read {<Ago at={checkedAt} now={now} />}.</>}
           </p>
         ))}
-      {current === 'sessions' && <Sessions sessions={own} agents={agents.data ?? []} now={now} />}
+      {current === 'sessions' && (
+        <Sessions sessions={own} agents={agents.data ?? []} directories={directories} now={now} />
+      )}
       {current === 'tasks' && <Tasks tasks={tasks.data ?? []} />}
       {current === 'issues' && <Issues items={issues} now={now} />}
       {current === 'issues' && issues.length < project.openIssues && (

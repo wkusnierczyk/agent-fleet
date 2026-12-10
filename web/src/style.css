@@ -208,6 +208,17 @@ main {
   border-top: 1px solid var(--line);
 }
 
+.needs .answering {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.needs .question {
+  border-left: 0;
+  padding: 0;
+}
+
 .needs .ask {
   font-weight: 600;
 }
@@ -523,6 +534,55 @@ td.number {
 
 .controls textarea {
   flex: 1 1 18rem;
+}
+
+fieldset {
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.question {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
+  background: var(--needs);
+  border-left: 4px solid var(--waiting);
+  border-radius: 4px;
+}
+
+.question pre,
+.reply {
+  margin: 0;
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.question pre {
+  font-family: var(--figures);
+  font-size: 0.92em;
+}
+
+.choice {
+  display: block;
+}
+
+.launch {
+  display: grid;
+  gap: 0.8rem;
+  max-width: 44rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.launch label {
+  display: grid;
+  gap: 0.25rem;
 }
 
 .parking {
