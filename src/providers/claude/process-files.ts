@@ -15,6 +15,15 @@ interface Entry {
   waitingFor: string | null;
   statusAt: number;
   remoteUrl: string | null;
+  /** When the process started. Tells it from another that has its number after a crash. */
+  startedAt: number | null;
+}
+
+/** Such as `Wed Dec  9 23:16:45 2026`, in UTC. In another form it tells nothing. */
+function processStart(value: unknown): number | null {
+  if (typeof value !== 'string' || !/^\w{3} \w{3} +\d{1,2} \d\d:\d\d:\d\d \d{4}$/.test(value)) return null;
+  const at = Date.parse(`${value} UTC`);
+  return Number.isNaN(at) ? null : at;
 }
 
 function readEntry(path: string): Entry | null {
@@ -30,6 +39,7 @@ function readEntry(path: string): Entry | null {
       updatedAt,
       startedAt,
       bridgeSessionId,
+      procStart,
     } = file;
     const statusAt = statusUpdatedAt ?? updatedAt ?? startedAt;
     if (!Number.isSafeInteger(pid) || typeof sessionId !== 'string' || typeof statusAt !== 'number')
@@ -39,6 +49,7 @@ function readEntry(path: string): Entry | null {
     return {
       ...{ pid, sessionId, statusAt },
       ...{ cwd: text(cwd), status: text(status), waitingFor: text(waitingFor) },
+      startedAt: processStart(procStart),
       remoteUrl: remote && `https://claude.ai/code/${remote}`,
     };
   } catch {
@@ -100,6 +111,7 @@ export class ProcessFiles {
         provider: 'claude',
         at: entry.statusAt,
         pid: entry.pid,
+        pidStartedAt: entry.startedAt,
         cwd: entry.cwd,
         remoteUrl: entry.remoteUrl,
         ...this.#classify(entry, same ? last : undefined),
@@ -115,7 +127,7 @@ export class ProcessFiles {
         // Seen to wait, and busy again: the question was answered.
         return { kind: last?.status === 'waiting' ? 'prompted' : 'busy' };
       case 'idle':
-        return { kind: 'finished' };
+        return { kind: 'resting' };
       case 'waiting':
         return {
           kind: 'waiting',

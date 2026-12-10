@@ -183,7 +183,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       hook: through(({ provider }) => replies.get(provider)),
       tmux: new KeyDriver(keyboards.tmux, live, screenOf),
       iterm2: new KeyDriver(keyboards.iterm2, live, screenOf),
-      signal: new StopDriver({ run: commands }),
+      signal: new StopDriver({ run: commands, current: (id) => store.session(id) }),
     },
   });
   const resume = (sessionId: string) => accounts.of(sessionId)?.adapter.resume(sessionId) ?? null;

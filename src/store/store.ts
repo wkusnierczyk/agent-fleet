@@ -694,4 +694,12 @@ export class Store {
     this.db.prepare('DELETE FROM told WHERE at < ?').run(now - 60 * 24 * 60 * 60 * 1000);
     return this.db.prepare('INSERT OR IGNORE INTO told (name, at) VALUES (?, ?)').run(name, now).changes > 0;
   }
+
+  /** The running sessions, but for one, that are on record with a process. */
+  othersOn(pid: number, sessionId: string): string[] {
+    return this.db
+      .prepare<unknown[], string>("SELECT id FROM sessions WHERE pid = ? AND id <> ? AND state <> 'ended'")
+      .pluck()
+      .all(pid, sessionId) as string[];
+  }
 }

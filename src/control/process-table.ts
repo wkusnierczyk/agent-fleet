@@ -31,7 +31,7 @@ export function readProcesses(text: string): Map<number, ProcessRow> {
     rows.set(Number(pid), {
       pid: Number(pid),
       parent: Number(parent),
-      startedAt: Date.parse(started),
+      startedAt: Date.parse(`${started} UTC`), // see `run`
       tty: /^(\?+|-)$/.test(tty) ? null : tty,
       command,
     });

@@ -221,6 +221,42 @@ describe('the process files', () => {
     expect(state()).toBe('working');
   });
 
+  test('end the session a process held before, so that it is not stopped in the place of the new one', () => {
+    const { store, correlator, files, put } = setup();
+    put({ status: 'idle', statusUpdatedAt: 1000 });
+    files.poll();
+    put({ sessionId: 's2', status: 'idle', statusUpdatedAt: 2000 });
+    files.poll();
+    expect(store.session('s1')).toMatchObject({ state: 'ended', endReason: 'replaced', endedAt: 2000 });
+    expect(store.session('s2')).toMatchObject({ state: 'idle', pid: 50 });
+    // And back, by `/resume` in the same process.
+    put({ status: 'idle', statusUpdatedAt: 3000 });
+    files.poll();
+    expect(store.session('s1')).toMatchObject({ state: 'idle', endedAt: null });
+    expect(store.session('s2')?.state).toBe('ended');
+    // The same when the daemon was not there to see the change.
+    correlator.signal({ sessionId: 's3', provider: 'claude', kind: 'busy', at: 4000, pid: 50 });
+    expect(store.sessions().map(({ id }) => id)).toEqual(['s3']);
+  });
+
+  test('show a session that was resumed and is at its prompt', () => {
+    const { store, correlator, files, put, state } = setup();
+    correlator.signal({ sessionId: 's1', provider: 'claude', kind: 'ended', at: 1000, pid: 49 });
+    put({ status: 'idle', statusUpdatedAt: 2000 });
+    files.poll();
+    expect(state()).toBe('idle');
+    expect(store.session('s1')?.pid).toBe(50);
+  });
+
+  test('tell when the process started, so that another with its number is not taken for it', () => {
+    const { store, files, put } = setup();
+    put({ status: 'idle', statusUpdatedAt: 1000, procStart: 'Wed Dec  9 23:16:45 2026' });
+    put({ sessionId: 's2', status: 'idle', statusUpdatedAt: 1000, procStart: '18273645' }, 51);
+    files.poll();
+    expect(store.session('s1')?.pidStartedAt).toBe(Date.UTC(2026, 11, 9, 23, 16, 45));
+    expect(store.session('s2')?.pidStartedAt).toBeNull();
+  });
+
   test('link to the Remote Control page while it is on', () => {
     const { store, files, put } = setup();
     const url = () => store.session('s1')?.remoteUrl;
