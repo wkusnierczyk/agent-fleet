@@ -2,8 +2,10 @@ import { sep } from 'node:path';
 import type { Signal } from '../../core/session-state.ts';
 import type { Finding, TaskState, UsageSample } from '../../model.ts';
 
+import { fileFinding, pageFindings, pullFindings } from './artifacts.ts';
+
 /** Raise it when the parser reads more from a line than before: every transcript is then read again. */
-export const parserVersion = 2;
+export const parserVersion = 3;
 
 /** Whose transcript a file is. */
 export interface TranscriptOwner {
@@ -26,7 +28,8 @@ export function transcriptOwner(path: string): TranscriptOwner | null {
 
 /** What one line of a transcript says. */
 export interface TranscriptEntry {
-  signal: Signal;
+  /** Null for a line that only tells of something the session made. */
+  signal: Signal | null;
   usage: UsageSample | null;
   findings: Finding[];
 }
@@ -92,7 +95,16 @@ function findingsOf(record: Json, message: Json, at: number): Finding[] {
       found.push({ type: 'task', at, id: taskId, title: text(input?.subject), state });
     }
   }
+  if (record.type === 'assistant') {
+    for (const block of Array.isArray(message.content) ? message.content.map(object) : []) {
+      if (block?.type === 'text') found.push(...pageFindings(text(block.text) ?? '', at));
+    }
+  }
   const result = object(record.toolUseResult);
+  // Only the tools that write a file name it here; one that failed has no such result.
+  const written = text(result?.filePath) ?? text(result?.notebook_path);
+  if (written) found.push(fileFinding(written, at));
+  found.push(...pageFindings(text(result?.url) ?? '', at));
   // The result of `TaskCreate` carries the task, with the number it was given.
   const task = object(result?.task);
   const taskId = text(task?.id);
@@ -110,7 +122,8 @@ function findingsOf(record: Json, message: Json, at: number): Finding[] {
 
 /**
  * Reads one line. The format is not documented and changes between versions, so anything unfamiliar
- * is null, never an error. Message text is looked at only for the mark of an interrupt.
+ * is null, never an error. Message text is looked at only for the mark of an
+ * interrupt and for links to published pages.
  */
 export function readTranscriptLine(line: string, owner: TranscriptOwner): TranscriptEntry | null {
   if (line === '' || skipped.test(line)) return null;
@@ -122,7 +135,15 @@ export function readTranscriptLine(line: string, owner: TranscriptOwner): Transc
   }
   const message = object(record?.message);
   const at = Date.parse(text(record?.timestamp) ?? '');
-  if (!record || !message || Number.isNaN(at)) return null;
+  if (!record || Number.isNaN(at)) return null;
+  if (record.type === 'pr-link' || record.type === 'frame-link') {
+    const findings =
+      record.type === 'pr-link'
+        ? pullFindings(text(record.prUrl) ?? '', at)
+        : pageFindings(text(record.frameUrl) ?? '', at);
+    return findings.length > 0 ? { signal: null, usage: null, findings } : null;
+  }
+  if (!message) return null;
 
   const agentId = owner.agentId ?? text(record.agentId);
   let kind: Signal['kind'];

@@ -245,10 +245,25 @@ export interface Task {
   updatedAt: number;
 }
 
+/** A file written, a plan, a pull request, or a page published on claude.ai. */
+export const artifactKinds = ['file', 'plan', 'pr', 'page'] as const;
+export type ArtifactKind = (typeof artifactKinds)[number];
+
+/** Something a session made. */
+export interface Artifact {
+  sessionId: string;
+  kind: ArtifactKind;
+  /** A path or a URL. */
+  link: string;
+  firstAt: number;
+  lastAt: number;
+}
+
 /** Something learned of what is inside a session, from a hook or a transcript. */
 export type Finding =
   | { type: 'agent'; at: number; id: string; kind: string | null; state: AgentState }
-  | { type: 'task'; at: number; id: string; title: string | null; state: TaskState | 'deleted' | null };
+  | { type: 'task'; at: number; id: string; title: string | null; state: TaskState | 'deleted' | null }
+  | { type: 'artifact'; at: number; kind: ArtifactKind; link: string };
 
 /** Whose records to list. */
 export type Scope = { sessionId: string } | { projectId: number };

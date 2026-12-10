@@ -129,7 +129,9 @@ export class TranscriptWatcher {
           const entry = readTranscriptLine(line, owner);
           if (!entry) continue;
           const transcriptPath = owner.agentId ? null : path;
-          correlator.signal({ ...entry.signal, transcriptPath });
+          if (entry.signal) correlator.signal({ ...entry.signal, transcriptPath });
+          // A file can begin with a line that only links to something.
+          else if (!store.session(owner.sessionId)) continue;
           if (entry.usage) store.recordUsage(entry.usage);
           for (const finding of entry.findings) store.addFinding(owner.sessionId, finding);
         }
