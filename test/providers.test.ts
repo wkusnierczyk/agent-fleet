@@ -62,6 +62,7 @@ test('a provider that nobody has heard of works from end to end', async () => {
   };
   const toy: ProviderAdapter = {
     name: 'toy',
+    directoryVariable: 'TOY_HOME',
     defaultDirectory: () => '/toy',
     open: ({ directory }) => {
       heard.push(directory);

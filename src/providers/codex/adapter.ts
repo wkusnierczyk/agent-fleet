@@ -14,6 +14,7 @@ const usual = (): string => join(homedir(), '.codex');
  */
 export const codexProvider = (): ProviderAdapter => ({
   name: 'codex',
+  directoryVariable: 'CODEX_HOME',
   defaultDirectory: (env = process.env) => env.CODEX_HOME || usual(),
 
   open({ directory }, { store, correlator, log }): AccountAdapter {

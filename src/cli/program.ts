@@ -1,9 +1,13 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
 import { run } from '../control/run.ts';
-import { defaultPort, startDaemon } from '../daemon/daemon.ts';
+import { processExists } from '../core/correlator.ts';
+import { defaultPort, readEndpoint, startDaemon } from '../daemon/daemon.ts';
+import { installLogin, loginItem, uninstallLogin } from '../daemon/login.ts';
 import { showNotice } from '../daemon/notifier.ts';
 import type { SessionSummary } from '../model.ts';
 import { fleetHome } from '../paths.ts';
@@ -11,7 +15,7 @@ import { allProviders } from '../providers/index.ts';
 import { GitHub } from '../trackers/github.ts';
 import { version } from '../version.ts';
 import { accountsCommand } from './accounts.ts';
-import { Client } from './client.ts';
+import { CliError, Client } from './client.ts';
 import { configCommand } from './config.ts';
 import { controlCommands } from './control.ts';
 import { sessionTable } from './format.ts';
@@ -27,12 +31,12 @@ export function createProgram(): Command {
     .description('One console over every coding-agent project you run.')
     .version(version);
 
-  program
+  const daemon = program
     .command('daemon')
     .description('run the console’s daemon in the foreground')
     .option('-p, --port <port>', 'port on 127.0.0.1; 0 picks a free one', portNumber, defaultPort)
     .action(async ({ port }: { port: number }) => {
-      const daemon = await startDaemon({
+      const started = await startDaemon({
         home: fleetHome(),
         providers,
         accounts: providers
@@ -44,8 +48,39 @@ export function createProgram(): Command {
         log: (line) => console.error(line),
       });
       for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-        process.once(signal, () => void daemon.stop().then(() => process.exit(0)));
+        process.once(signal, () => void started.stop().then(() => process.exit(0)));
       }
+    });
+
+  const login = (port: number) => {
+    const script = realpathSync(fileURLToPath(new URL('./main.js', import.meta.url)));
+    const keep = providers.map(({ directoryVariable }) => directoryVariable);
+    return loginItem({ home: fleetHome(), port, script, keep });
+  };
+  daemon
+    .command('install')
+    .description('run the daemon at login, and start it now; again after Node or the command has moved')
+    .option('-p, --port <port>', 'port on 127.0.0.1', portNumber)
+    .option('--dry-run', 'print the file that would be written, and do nothing')
+    .action(async (_: unknown, command: Command) => {
+      const { port, dryRun } = command.optsWithGlobals<{ port: number; dryRun?: boolean }>();
+      const item = login(port);
+      if (dryRun) return console.log(`${item.path}:\n\n${item.content}`);
+      const running = readEndpoint(fleetHome());
+      if (running && processExists(running.pid) && !existsSync(item.path)) {
+        throw new CliError(`The daemon is running already, by hand. Stop it first (process ${running.pid}).`);
+      }
+      await installLogin(item, fleetHome(), run);
+      console.log(`The daemon runs now, and at every login. Its log: ${join(fleetHome(), 'daemon.log')}`);
+    });
+  daemon
+    .command('uninstall')
+    .description('stop it, and do not run it at login any more')
+    .action(async () => {
+      const done = await uninstallLogin(login(defaultPort), run);
+      console.log(
+        done ? 'The daemon is stopped, and does not run at login any more.' : 'It was not installed.',
+      );
     });
 
   program
