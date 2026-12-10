@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { Project, SessionSummary } from '../../src/model.ts';
+import { Conversation } from './managed.tsx';
 import { Ago, External, homePath, lastPart, StateMark } from './parts.tsx';
 
 const asks: Record<string, string> = {
@@ -20,6 +22,7 @@ export function NeedsYou({
   projects: Pick<Project, 'id' | 'name'>[];
   now: number;
 }) {
+  const [open, setOpen] = useState<string | null>(null);
   if (!sessions) return null;
   const waiting = sessions.filter(({ state }) => state === 'waiting').sort((a, b) => a.stateAt - b.stateAt);
   const names = new Map(projects.map(({ id, name }) => [id, name]));
@@ -53,10 +56,23 @@ export function NeedsYou({
                 {session.branch && <span className="branch">{session.branch}</span>}
               </span>
               <Ago at={session.stateAt} now={now} />
-              {session.remoteUrl ? (
+              {session.managed ? (
+                <button
+                  type="button"
+                  aria-expanded={open === session.id}
+                  onClick={() => setOpen(open === session.id ? null : session.id)}
+                >
+                  Answer
+                </button>
+              ) : session.remoteUrl ? (
                 <External href={session.remoteUrl}>Open the session</External>
               ) : (
                 <span className="faint">in a terminal</span>
+              )}
+              {open === session.id && (
+                <div className="answering">
+                  <Conversation session={session} />
+                </div>
               )}
             </li>
           );

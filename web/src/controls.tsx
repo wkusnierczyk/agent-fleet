@@ -10,6 +10,7 @@ import type {
   SessionSummary,
 } from '../../src/model.ts';
 import { api, useResource } from './api.ts';
+import { Conversation } from './managed.tsx';
 import { Ago, plural } from './parts.tsx';
 
 type Plans = Record<Operation, ControlPlan>;
@@ -48,6 +49,7 @@ export function SessionControls({ session }: { session: SessionSummary }) {
   const { interrupt, message, stop } = plans.data;
   return (
     <div className="controls">
+      {session.managed && <Conversation session={session} />}
       <div>
         {'refused' in interrupt ? (
           <p className="faint">Cannot interrupt. {interrupt.refused}</p>
