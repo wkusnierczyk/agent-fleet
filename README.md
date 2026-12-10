@@ -1,10 +1,76 @@
 # agent-fleet
 
-One console over every coding-agent project you run. It shows project status, sessions, tasks, issues, PRs, artifacts and live token use against plan limits. It can interrupt, stop, park and resume sessions, and it works across several subscriptions and providers.
+One console over every coding-agent project you run. It shows each project's status, sessions, tasks, issues, pull requests, artifacts and live token use against the plan's limits. Controls to interrupt, stop, park and resume sessions come next, then several subscriptions and providers.
 
-Status: design stage. Nothing is built yet.
+It finds sessions by itself. Nothing has to be started from it.
+
+## Install
+
+Needs Node 22.22 or later, on macOS or Linux.
+
+```sh
+git clone https://github.com/wkusnierczyk/agent-fleet.git
+cd agent-fleet
+npm ci && npm run build
+npm link   # puts `fleet` on the path
+```
+
+## Use
+
+```sh
+fleet daemon          # runs in the foreground
+fleet hooks install   # optional: makes state changes immediate (--dry-run shows the change first)
+fleet open            # opens the console in the browser
+```
+
+Where your sessions ran shows up in the inbox. Make projects of those places, and the rest follows.
+
+| Command | What it does |
+| --- | --- |
+| `fleet daemon` | Runs the daemon on `127.0.0.1:4711` |
+| `fleet open` | Opens the console, signed in. `--print` gives the link, which works once |
+| `fleet sessions` | Lists sessions with state and tokens. `--watch`, `--all`, `--json` |
+| `fleet projects` | Lists projects. `add`, `inbox`, `file`, `unfile`, `set`, `work`, `remove` |
+| `fleet usage` | Tokens by project. `--by session`, `agent`, `model`, `day`…, `--days 7` |
+| `fleet limits` | How much of the plan's windows is used |
+| `fleet status` | Whether the daemon runs, and what it has seen |
+| `fleet hooks` | `install`, `uninstall`, `status`. `install --telemetry` adds the cost of each request |
+| `fleet statusline` | For Claude Code's status line: saves the plan's limits. See below |
+| `fleet config` | Shows the settings, or changes one |
+
+The daemon works without the hooks, from Claude Code's transcripts and process files. The hooks only observe, and a session carries on as usual when the daemon is down.
+
+### Plan limits
+
+Claude Code tells the plan's limits to its status line, and nowhere else that is documented. Either make `fleet statusline` the status line, in `~/.claude/settings.json`:
+
+```json
+{ "statusLine": { "type": "command", "command": "fleet statusline" } }
+```
+
+or, in a status line script of your own, hand it a copy of what the script reads:
+
+```sh
+input=$(cat)
+printf '%s' "$input" | fleet statusline --quiet &
+```
+
+### GitHub
+
+Issues and pull requests come through the `gh` command's sign-in (`gh auth login`), for repositories that belong to a project.
+
+## What it stores
+
+Everything is under `~/.agent-fleet` (or `AGENT_FLEET_HOME`), readable by you alone: sessions with their directories, branches, models, states and token counts; your projects; titles of tasks, issues and pull requests; paths of files written and links to published pages. Prompts, replies, and other tool input and output are never stored.
+
+The daemon listens on `127.0.0.1` only. It calls GitHub for your projects' repositories and, only if you turn on `limits.claude-endpoint`, Anthropic for your limits. Outside its own directory it writes one thing, the hooks block in Claude Code's `settings.json`, and only when you run `fleet hooks install` or `uninstall`.
+
+## Develop
+
+`npm run check` runs the types, lint, build and tests, and is what CI runs. Work goes on one issue, one branch and one pull request at a time, into the open `dev-<version>` branch. `main` moves only when a release is fast-forwarded onto it.
 
 ## Documents
 
-- [Design doc](docs/design.md). Goals, domain model, architecture, discovery, telemetry, control plane, phased plan.
-- [Discussion log](docs/discussion.md). Review of existing tools and how the design brief came about.
+- [Design](docs/design.md): goals, domain model, architecture, phased plan. [What was built differently](docs/design.md#changes-since-the-draft).
+- [Discussion log](docs/discussion.md): a review of existing tools, and how the design came about.
+- [Release notes](release-notes/).
