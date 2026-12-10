@@ -194,4 +194,11 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE sessions ADD COLUMN remote_url TEXT;
   `,
+  // Which process a session is, and where it can be reached.
+  `
+  ALTER TABLE sessions ADD COLUMN pid_started_at INTEGER;
+  ALTER TABLE sessions ADD COLUMN tty TEXT;
+  ALTER TABLE sessions ADD COLUMN surface TEXT CHECK (surface IN ('tmux', 'iterm2', 'terminal'));
+  ALTER TABLE sessions ADD COLUMN pane TEXT;
+  `,
 ];

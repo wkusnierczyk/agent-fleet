@@ -2,6 +2,9 @@
 
 export type SessionState = 'working' | 'waiting' | 'idle' | 'ended';
 
+/** Where a session can be reached. */
+export type Surface = 'tmux' | 'iterm2' | 'terminal';
+
 export interface Session {
   /** The provider's own session id; a Claude Code transcript's file name. */
   id: string;
@@ -23,6 +26,14 @@ export interface Session {
   model: string | null;
   permissionMode: string | null;
   pid: number | null;
+  /** When that process started, which tells it from a later one with the same number. */
+  pidStartedAt: number | null;
+  /** Its terminal, such as `ttys003`. */
+  tty: string | null;
+  /** What its terminal is in; null while that is not known, or it has none. */
+  surface: Surface | null;
+  /** Its tmux pane, such as `%3`. */
+  pane: string | null;
   /** Its Remote Control page, while that is on. */
   remoteUrl: string | null;
   startedAt: number;
