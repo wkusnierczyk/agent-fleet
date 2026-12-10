@@ -5,13 +5,14 @@ import { findWorkspace } from '../core/workspaces.ts';
 import {
   type InboxItem,
   type Project,
+  type ProjectCard,
   type ProjectWork,
   type SettableStatus,
   settableStatuses,
 } from '../model.ts';
 import { fleetHome } from '../paths.ts';
 import { CliError, Client } from './client.ts';
-import { shortAge, shortPath, table } from './format.ts';
+import { shortAge, shortCount, shortPath, table } from './format.ts';
 
 const connect = () => new Client(fleetHome());
 
@@ -47,19 +48,31 @@ export function projectsCommand(): Command {
     .command('list', { isDefault: true })
     .description('list the projects')
     .action(async () => {
-      const projects = await connect().get<Project[]>('/api/projects');
+      const projects = await connect().get<ProjectCard[]>('/api/board');
       if (projects.length === 0)
         return console.log('No projects yet. Make one with: fleet projects add <name> [path...]');
       console.log(
         table(
-          ['PROJECT', 'STATUS', 'REPOSITORIES'],
-          projects.map(({ name, status, repos }) => [
-            name,
-            status,
-            repos.map((r) => shortPath(r)).join(', ') || '-',
+          ['PROJECT', 'STATUS', 'SESSIONS', 'ISSUES', 'PRS', 'OUT TODAY', 'ACTIVE', 'REPOSITORIES'],
+          projects.map((project) => [
+            project.name,
+            project.status,
+            String(project.sessions.length),
+            String(project.openIssues),
+            String(project.openPrs),
+            shortCount(project.today?.output ?? 0),
+            project.lastActivityAt ? `${shortAge(Date.now() - project.lastActivityAt)} ago` : '-',
+            project.repos.map((r) => shortPath(r)).join(', ') || '-',
           ]),
+          [2, 3, 4, 5],
         ),
       );
+      for (const { name, hint } of projects) {
+        if (hint)
+          console.log(
+            `\n${name}: ${hint.reason}. To mark it: fleet projects set "${name}" --status ${hint.status}`,
+          );
+      }
     });
 
   command

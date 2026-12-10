@@ -196,7 +196,7 @@ test('a session lands in the inbox, is filed once, and the next one follows', as
   await post(daemon, '/hooks/claude', hook('UserPromptSubmit', { session_id: 's2', cwd: `${path}-topic` }));
   await daemon.settled();
   expect(daemon.store.workspace(`${path}-topic`)).toMatchObject({ branch: 'topic', projectId: 1 });
-  expect((await fleet(home, 'projects')).out).toMatch(/App\s+pending\s+github.com\/o\/app/);
+  expect((await fleet(home, 'projects')).out).toMatch(/App\s+progressing\s+2 .*github.com\/o\/app/);
 
   // The work tree is pruned: what was known of it stands.
   rmSync(`${path}-topic`, { recursive: true });
