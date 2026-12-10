@@ -4,15 +4,18 @@ import { bodyLimit } from 'hono/body-limit';
 import { type HookEvent, readHookEvent } from '../providers/claude/hook-event.ts';
 import type { Store } from '../store/store.ts';
 import { version } from '../version.ts';
+import { Access } from './access.ts';
+import type { Changes } from './changes.ts';
 import type { WorkQueue } from './queue.ts';
+import { eventRoutes } from './routes/events.ts';
 import { projectRoutes } from './routes/projects.ts';
-import { authorised } from './token.ts';
 
 export interface AppOptions {
   token: string;
   /** Lets its holder send hook events and nothing else: the agents' own settings carry it. */
   hookToken: string;
   store: Store;
+  changes: Changes;
   /** Where the work goes that a request leaves for after its reply. */
   queue: WorkQueue;
   /** Processes a hook event, after the hook has its reply. */
@@ -20,24 +23,19 @@ export interface AppOptions {
   now?: () => number;
 }
 
-/** The names a request may call the daemon by. Any other `Host` is a web page pointing its own name at loopback. */
-const hostNames = new Set(['127.0.0.1', 'localhost']);
-
-/** The daemon's HTTP routes. Every one of them needs the token. */
-export function createApp({ token, hookToken, store, queue, onHook, now = Date.now }: AppOptions) {
+/** The daemon's HTTP routes. `Access` says who may call which. */
+export function createApp({ token, hookToken, store, changes, queue, onHook, now = Date.now }: AppOptions) {
   const app = new Hono<{ Bindings: HttpBindings }>();
 
-  app.use(async (c, next) => {
-    if (!hostNames.has(new URL(c.req.url).hostname)) return c.json({ error: 'unknown host' }, 403);
-    const wanted = c.req.path.startsWith('/hooks/') ? hookToken : token;
-    if (!authorised(c.req.header('authorization'), wanted)) return c.json({ error: 'unauthorised' }, 401);
-    return next();
-  });
+  const access = new Access(token, hookToken, now);
+  app.use(access.guard);
+  app.route('/', access.routes());
 
   app.get('/api/health', (c) => c.json({ name: 'agent-fleet', version }));
 
   app.get('/api/sessions', (c) => c.json(store.sessions({ ended: c.req.query('ended') === '1' })));
 
+  app.route('/api', eventRoutes(changes));
   app.route('/api', projectRoutes(store, now));
 
   // An empty object is a hook reply that changes nothing.

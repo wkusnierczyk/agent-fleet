@@ -11,6 +11,7 @@ import { hookSignal } from '../providers/claude/signals.ts';
 import { TranscriptWatcher } from '../providers/claude/transcript-watcher.ts';
 import { Store } from '../store/store.ts';
 import { createApp } from './app.ts';
+import { Changes } from './changes.ts';
 import { WorkQueue } from './queue.ts';
 import { loadToken } from './token.ts';
 
@@ -68,7 +69,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
 
   const token = loadToken(tokenPath(home));
   const hookToken = loadToken(hookTokenPath(home));
-  const store = new Store(databasePath(home));
+  const changes = new Changes();
+  const store = new Store(databasePath(home), (topic) => changes.touch(topic));
   const queue = new WorkQueue((error) => log(`event not processed: ${error}`));
   const correlator = new Correlator(store, options.processExists);
   const workspaces = new WorkspaceTracker(store, log);
@@ -79,7 +81,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       const { sessionId, at, name, detail } = event;
       store.addEvent({ sessionId, at, name, detail });
     });
-  const app = createApp({ token, hookToken, store, queue, onHook: options.process ?? takeHook });
+  const app = createApp({ token, hookToken, store, changes, queue, onHook: options.process ?? takeHook });
 
   const server = serve({ fetch: app.fetch, port, hostname: host });
   try {

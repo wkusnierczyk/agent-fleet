@@ -17,9 +17,13 @@ export function loadToken(path: string): string {
   return token;
 }
 
-/** Whether an `Authorization` header carries the token, in constant time. */
-export function authorised(header: string | undefined, token: string): boolean {
-  const given = Buffer.from(header ?? '');
-  const wanted = Buffer.from(`Bearer ${token}`);
-  return given.length === wanted.length && timingSafeEqual(given, wanted);
+/** Compares in constant time. */
+export function sameSecret(given: string, wanted: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(wanted);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
+
+/** Whether an `Authorization` header carries the token. */
+export const authorised = (header: string | undefined, token: string): boolean =>
+  sameSecret(header ?? '', `Bearer ${token}`);

@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { setTimeout } from 'node:timers/promises';
 import { Command, InvalidArgumentError } from 'commander';
 import { defaultPort, startDaemon } from '../daemon/daemon.ts';
@@ -132,6 +133,21 @@ export function createProgram(): Command {
       console.log(
         `Sessions: ${running.length} running, ${waiting.length} of them waiting; ${sessions.length} in all.`,
       );
+    });
+
+  program
+    .command('open')
+    .description('open the console in the browser')
+    .option('--print', 'print the link instead; it works once, for a minute')
+    .action(async ({ print }: { print?: boolean }) => {
+      const client = new Client(fleetHome());
+      const { path } = await client.send<{ path: string }>('POST', '/api/login');
+      const link = client.url + path;
+      if (print) return console.log(link);
+      const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
+      spawn(opener, [link], { stdio: 'ignore', detached: true })
+        .on('error', () => console.log(`Open this in a browser: ${link}`))
+        .unref();
     });
 
   program.addCommand(projectsCommand());

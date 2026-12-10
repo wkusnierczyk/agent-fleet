@@ -43,8 +43,12 @@ const selectSession = ['s.id', ...columnEntries.map(([key, column]) => `s.${colu
 export class Store {
   readonly db: Database.Database;
 
+  /** Told which kind of record each write changed. */
+  readonly #changed: (kind: 'sessions' | 'projects' | 'usage') => void;
+
   /** Opens `path` (`:memory:` in tests) and brings its schema up to date. */
-  constructor(path: string) {
+  constructor(path: string, changed: (kind: 'sessions' | 'projects' | 'usage') => void = () => {}) {
+    this.#changed = changed;
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new Database(path);
     if (path !== ':memory:') chmodSync(path, 0o600);
@@ -88,6 +92,7 @@ export class Store {
     const columns = columnEntries.map(([, column]) => column).join(', ');
     const values = columnEntries.map(([key]) => `@${key}`).join(', ');
     this.db.prepare(`INSERT INTO sessions (id, ${columns}) VALUES (@id, ${values})`).run(session);
+    this.#changed('sessions');
   }
 
   updateSession(patch: SessionPatch): void {
@@ -95,6 +100,7 @@ export class Store {
     if (set.length === 0) return;
     const assignments = set.map(([key, column]) => `${column} = @${key}`).join(', ');
     this.db.prepare(`UPDATE sessions SET ${assignments} WHERE id = @id`).run(patch);
+    this.#changed('sessions');
   }
 
   /** Sessions with their token totals, the most recently active first. */
@@ -141,6 +147,7 @@ export class Store {
    * written, with the output count growing, so the largest counts seen stand.
    */
   recordUsage(sample: UsageSample): void {
+    this.#changed('usage');
     this.db
       .prepare(
         `INSERT INTO usage_samples (session_id, request_id, at, model, agent_id, input, output, cache_read, cache_write, workspace)
@@ -208,6 +215,7 @@ export class Store {
 
   /** Puts a session in a workspace. Its usage so far goes there too, unless it ran in an earlier one. */
   setSessionWorkspace(sessionId: string, path: string): void {
+    this.#changed('sessions');
     this.transaction(() => {
       this.db.prepare('UPDATE sessions SET workspace = ? WHERE id = ?').run(path, sessionId);
       this.db
@@ -218,6 +226,7 @@ export class Store {
 
   /** Works out the project of one workspace, or of all: the owner of its key, or of the nearest directory above. */
   #file(path?: string): void {
+    this.#changed('projects');
     const rules = this.db
       .prepare<[], { key: string; projectId: number }>(
         'SELECT key, project_id AS projectId FROM project_repos',
@@ -256,6 +265,7 @@ export class Store {
   }
 
   addProject(project: { name: string; status: SettableStatus; notes: string; createdAt: number }): number {
+    this.#changed('projects');
     const { lastInsertRowid } = this.db
       .prepare(
         'INSERT INTO projects (name, status, notes, created_at) VALUES (@name, @status, @notes, @createdAt)',
@@ -265,6 +275,7 @@ export class Store {
   }
 
   updateProject(id: number, change: { name?: string; status?: SettableStatus; notes?: string }): void {
+    this.#changed('projects');
     this.db
       .prepare(
         `UPDATE projects SET name = coalesce(@name, name), status = coalesce(@status, status),
