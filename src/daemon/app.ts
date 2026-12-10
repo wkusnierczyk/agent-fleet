@@ -2,6 +2,7 @@ import type { HttpBindings } from '@hono/node-server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { type HookEvent, readHookEvent } from '../providers/claude/hook-event.ts';
+import type { Store } from '../store/store.ts';
 import { version } from '../version.ts';
 import type { WorkQueue } from './queue.ts';
 import { authorised } from './token.ts';
@@ -10,6 +11,7 @@ export interface AppOptions {
   token: string;
   /** Lets its holder send hook events and nothing else: the agents' own settings carry it. */
   hookToken: string;
+  store: Store;
   /** Where the work goes that a request leaves for after its reply. */
   queue: WorkQueue;
   /** Processes a hook event, after the hook has its reply. */
@@ -21,7 +23,7 @@ export interface AppOptions {
 const hostNames = new Set(['127.0.0.1', 'localhost']);
 
 /** The daemon's HTTP routes. Every one of them needs the token. */
-export function createApp({ token, hookToken, queue, onHook, now = Date.now }: AppOptions) {
+export function createApp({ token, hookToken, store, queue, onHook, now = Date.now }: AppOptions) {
   const app = new Hono<{ Bindings: HttpBindings }>();
 
   app.use(async (c, next) => {
@@ -32,6 +34,8 @@ export function createApp({ token, hookToken, queue, onHook, now = Date.now }: A
   });
 
   app.get('/api/health', (c) => c.json({ name: 'agent-fleet', version }));
+
+  app.get('/api/sessions', (c) => c.json(store.sessions({ ended: c.req.query('ended') === '1' })));
 
   // An empty object is a hook reply that changes nothing.
   app.post('/hooks/claude', bodyLimit({ maxSize: 64 * 1024 * 1024 }), async (c) => {

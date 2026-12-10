@@ -1,6 +1,8 @@
+import { setTimeout } from 'node:timers/promises';
 import { Command, InvalidArgumentError } from 'commander';
 import { defaultPort, startDaemon } from '../daemon/daemon.ts';
 import { loadToken } from '../daemon/token.ts';
+import type { SessionSummary } from '../model.ts';
 import { claudeConfigDir, fleetHome, hookTokenPath } from '../paths.ts';
 import {
   type Change,
@@ -11,6 +13,8 @@ import {
   uninstallHooks,
 } from '../providers/claude/hooks-install.ts';
 import { version } from '../version.ts';
+import { Client } from './client.ts';
+import { sessionTable } from './format.ts';
 
 function portNumber(value: string): number {
   const port = Number(value);
@@ -90,6 +94,43 @@ export function createProgram(): Command {
       for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         process.once(signal, () => void daemon.stop().then(() => process.exit(0)));
       }
+    });
+
+  program
+    .command('sessions')
+    .description('list the sessions, with their state and tokens')
+    .option('-a, --all', 'ended ones too')
+    .option('--json', 'print the records')
+    .option('-w, --watch', 'keep the list up to date until interrupted')
+    .action(async ({ all, json, watch }: { all?: boolean; json?: boolean; watch?: boolean }) => {
+      const list = async () => {
+        const sessions = await new Client(fleetHome()).get<SessionSummary[]>(
+          `/api/sessions?ended=${all ? 1 : 0}`,
+        );
+        return json ? JSON.stringify(sessions, null, 2) : sessionTable(sessions, Date.now());
+      };
+      if (!watch) return console.log(await list());
+      for (let last = ''; ; ) {
+        const now = await list();
+        if (now !== last) console.log(json ? now : `\x1b[2J\x1b[H${now}`);
+        last = now;
+        await setTimeout(1000);
+      }
+    });
+
+  program
+    .command('status')
+    .description('say whether the daemon runs, and what it has seen')
+    .action(async () => {
+      const client = new Client(fleetHome());
+      const health = await client.get<{ version: string }>('/api/health');
+      const sessions = await client.get<SessionSummary[]>('/api/sessions?ended=1');
+      const running = sessions.filter((session) => session.state !== 'ended');
+      const waiting = running.filter((session) => session.state === 'waiting');
+      console.log(`The daemon runs at ${client.url}, version ${health.version}.`);
+      console.log(
+        `Sessions: ${running.length} running, ${waiting.length} of them waiting; ${sessions.length} in all.`,
+      );
     });
 
   program.addCommand(hooksCommand());
