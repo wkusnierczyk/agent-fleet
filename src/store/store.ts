@@ -688,4 +688,10 @@ export class Store {
     this.#changed('sessions');
     this.db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
   }
+
+  /** Whether this is the first time something is to be told; it then counts as told. */
+  tellOnce(name: string, now: number): boolean {
+    this.db.prepare('DELETE FROM told WHERE at < ?').run(now - 60 * 24 * 60 * 60 * 1000);
+    return this.db.prepare('INSERT OR IGNORE INTO told (name, at) VALUES (?, ?)').run(name, now).changes > 0;
+  }
 }

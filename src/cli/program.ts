@@ -2,7 +2,9 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { Command } from 'commander';
+import { run } from '../control/run.ts';
 import { defaultPort, startDaemon } from '../daemon/daemon.ts';
+import { showNotice } from '../daemon/notifier.ts';
 import type { SessionSummary } from '../model.ts';
 import { fleetHome } from '../paths.ts';
 import { allProviders } from '../providers/index.ts';
@@ -37,6 +39,7 @@ export function createProgram(): Command {
           .map((provider) => ({ provider: provider.name, directory: provider.defaultDirectory() }))
           .filter(({ directory }) => existsSync(directory)),
         trackers: [new GitHub()],
+        notify: (notice) => void showNotice(run, notice),
         port,
         log: (line) => console.error(line),
       });
