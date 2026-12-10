@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Operation, Session } from '../model.ts';
 import type { Driver, DriverResult } from './dispatcher.ts';
-import { type ProcessRow, readProcesses } from './process-table.ts';
+import { type ProcessRow, psColumns, readProcesses } from './process-table.ts';
 import type { Run } from './run.ts';
 
 export interface StopOptions {
@@ -49,7 +49,7 @@ export class StopDriver implements Driver {
 
   /** The processes as they are, when the session's own is among them. */
   async #look({ pid, pidStartedAt }: Session): Promise<Map<number, ProcessRow> | 'gone' | 'unknown'> {
-    const { code, out } = await this.#options.run('ps', ['-axo', 'pid=,ppid=,lstart=,tty=,comm=']);
+    const { code, out } = await this.#options.run('ps', psColumns);
     const processes = readProcesses(code === 0 ? out : '');
     if (processes.size === 0 || pid === null || pidStartedAt === null) return 'unknown';
     const row = processes.get(pid);

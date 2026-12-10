@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
-import { type ProcessRow, readProcesses } from '../src/control/process-table.ts';
+import { type ProcessRow, psColumns, readProcesses } from '../src/control/process-table.ts';
 import { run } from '../src/control/run.ts';
 import { runsGit, StopDriver } from '../src/control/stop.ts';
 import { temporaryDirectory } from './support/daemon.ts';
@@ -26,7 +26,7 @@ async function child(script: string) {
   onTestFinished(() => void started.kill('SIGKILL'));
   const exited = new Promise<void>((resolve) => started.once('exit', () => resolve()));
   const row = await vi.waitFor(async () => {
-    const found = readProcesses((await run('ps', ['-axo', 'pid=,ppid=,lstart=,tty=,comm='])).out).get(pid);
+    const found = readProcesses((await run('ps', psColumns)).out).get(pid);
     if (!found) throw new Error('not there yet');
     return found;
   });
@@ -59,9 +59,7 @@ describe('a real process', () => {
   test('is not signalled while git runs under it, nor in the moment between two', async () => {
     const { pid, own } = await child('git 0.6; sleep 0.1; git 0.6; sleep 30');
     await vi.waitFor(async () => {
-      expect(
-        runsGit(readProcesses((await run('ps', ['-axo', 'pid=,ppid=,lstart=,tty=,comm='])).out), pid),
-      ).toBe(true);
+      expect(runsGit(readProcesses((await run('ps', psColumns)).out), pid)).toBe(true);
     });
     const start = performance.now();
     let signalled = 0;
@@ -79,6 +77,22 @@ describe('a real process', () => {
     const driver = new StopDriver({ run, lookMs: 50, gitMs: 400 });
     expect(await driver.send('stop', own)).toEqual({ outcome: 'done' });
     expect(performance.now() - start).toBeGreaterThan(390);
+  });
+
+  test('that has ended, with a parent that takes no note of it, has ended', async () => {
+    const parent = await child('sleep 30 & trap "" TERM; while :; do /bin/sleep 5 & wait $!; done');
+    const table = async () => readProcesses((await run('ps', psColumns)).out);
+    const below = await vi.waitFor(async () => {
+      const found = [...(await table()).values()].find(
+        (row) => row.parent === parent.pid && row.command.endsWith('sleep'),
+      );
+      if (!found) throw new Error('not there yet');
+      return found;
+    });
+    const own = session({ pid: below.pid, pidStartedAt: below.startedAt });
+    expect(await new StopDriver({ run, lookMs: 50, exitMs: 2000 }).send('stop', own)).toEqual({
+      outcome: 'done',
+    });
   });
 
   test('that will not end is reported, and not forced', async () => {

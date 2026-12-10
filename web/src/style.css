@@ -505,6 +505,46 @@ td.number {
   border-color: currentColor;
 }
 
+.controls {
+  display: grid;
+  gap: 0.8rem;
+  max-width: 44rem;
+  padding: 0.4rem 0 0.6rem 1.3rem;
+  white-space: normal;
+}
+
+.controls > div,
+.controls > form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.controls textarea {
+  flex: 1 1 18rem;
+}
+
+.parking {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.command {
+  display: inline-block;
+  padding: 0.3rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .settings {
   display: grid;
   gap: 1.3rem;

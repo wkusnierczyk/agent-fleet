@@ -37,12 +37,15 @@ export function App() {
   const inbox = useResource<InboxItem[]>('/inbox', ['sessions', 'projects']);
   const [failure, setFailure] = useState<string | null>(null);
 
+  const reload = () => {
+    for (const resource of [projects, sessions, inbox]) resource.reload();
+  };
   /** Does what the user asked for, and says why when it cannot be done. */
   const attempt = async (action: Promise<unknown>): Promise<boolean> => {
     setFailure(null);
     try {
       await action;
-      for (const resource of [projects, sessions, inbox]) resource.reload();
+      reload();
       return true;
     } catch (error) {
       setFailure((error as Error).message);
@@ -108,7 +111,7 @@ export function App() {
             sessions={sessions.data ?? []}
             tab={route.tab}
             now={now}
-            actions={{ onStatus, change, file, remove }}
+            actions={{ onStatus, change, file, remove, reload }}
           />
         )}
         {route.page === 'project' && projects.data && !project && (

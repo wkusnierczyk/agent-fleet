@@ -1,6 +1,7 @@
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, Fragment, type ReactNode, useState } from 'react';
 import { sessionState, shortCount } from '../../src/format.ts';
 import {
+  type Action,
   type Agent,
   type Artifact,
   type ProjectCard,
@@ -14,9 +15,10 @@ import {
 } from '../../src/model.ts';
 import { useResource } from './api.ts';
 import { Hint, type SetStatus } from './board.tsx';
+import { ActionLog, ParkControls, SessionControls } from './controls.tsx';
 import { Ago, External, homePath, plural, StateMark } from './parts.tsx';
 
-export const tabs = ['sessions', 'tasks', 'issues', 'prs', 'artifacts', 'usage'] as const;
+export const tabs = ['sessions', 'tasks', 'issues', 'prs', 'artifacts', 'usage', 'log'] as const;
 type Tab = (typeof tabs)[number];
 const tabNames: Record<Tab, string> = {
   sessions: 'Sessions',
@@ -25,6 +27,7 @@ const tabNames: Record<Tab, string> = {
   prs: 'PRs',
   artifacts: 'Artifacts',
   usage: 'Usage',
+  log: 'Log',
 };
 
 const Nothing = ({ children }: { children: ReactNode }) => <p className="faint nothing">{children}</p>;
@@ -51,6 +54,7 @@ function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
 
 function Sessions({ sessions, agents, now }: { sessions: SessionSummary[]; agents: Agent[]; now: number }) {
   const [ended, setEnded] = useState(false);
+  const [controlled, setControlled] = useState<string | null>(null);
   const running = sessions.filter(({ state }) => state !== 'ended');
   const shown = ended ? sessions : running;
   const past = sessions.length - running.length;
@@ -63,27 +67,48 @@ function Sessions({ sessions, agents, now }: { sessions: SessionSummary[]; agent
           {shown.map((session) => {
             const own = agents.filter(({ sessionId }) => sessionId === session.id);
             const busy = own.filter(({ state }) => state === 'working').length;
+            const open = controlled === session.id;
             return (
-              <tr key={session.id}>
-                <td>
-                  <span className="with-mark">
-                    <StateMark session={session} /> {sessionState(session)}
-                  </span>
-                </td>
-                <td>
-                  <code title={session.id}>{session.id.slice(0, 8)}</code>
-                </td>
-                <td>
-                  <code>{session.branch ?? ''}</code>
-                </td>
-                <td>{session.model}</td>
-                <td className="number">{busy > 0 ? `${busy} of ${own.length}` : own.length || ''}</td>
-                <td className="number">{shortCount(session.tokens.output)}</td>
-                <td>
-                  <Ago at={session.lastActivityAt} now={now} />
-                </td>
-                <td>{session.remoteUrl && <External href={session.remoteUrl}>Open</External>}</td>
-              </tr>
+              <Fragment key={session.id}>
+                <tr>
+                  <td>
+                    <span className="with-mark">
+                      <StateMark session={session} /> {sessionState(session)}
+                    </span>
+                  </td>
+                  <td>
+                    <code title={session.id}>{session.id.slice(0, 8)}</code>
+                  </td>
+                  <td>
+                    <code>{session.branch ?? ''}</code>
+                  </td>
+                  <td>{session.model}</td>
+                  <td className="number">{busy > 0 ? `${busy} of ${own.length}` : own.length || ''}</td>
+                  <td className="number">{shortCount(session.tokens.output)}</td>
+                  <td>
+                    <Ago at={session.lastActivityAt} now={now} />
+                  </td>
+                  <td>
+                    {session.state !== 'ended' && (
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => setControlled(open ? null : session.id)}
+                      >
+                        Control
+                      </button>
+                    )}{' '}
+                    {session.remoteUrl && <External href={session.remoteUrl}>Open</External>}
+                  </td>
+                </tr>
+                {open && session.state !== 'ended' && (
+                  <tr>
+                    <td colSpan={8}>
+                      <SessionControls session={session} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             );
           })}
         </Table>
@@ -271,6 +296,8 @@ export interface ProjectActions {
   change: (id: number, change: ProjectChange) => Promise<boolean>;
   file: (key: string, projectId: number | null) => Promise<boolean>;
   remove: (id: number) => Promise<boolean>;
+  /** Asks for everything again. */
+  reload: () => void;
 }
 
 function Settings({
@@ -405,6 +432,7 @@ export function ProjectPage({
   const agents = useResource<Agent[]>(`/agents?${scope}`, ['sessions', 'projects']);
   const tasks = useResource<Task[]>(`/tasks?${scope}`, ['sessions', 'projects']);
   const artifacts = useResource<Artifact[]>(`/artifacts?${scope}`, ['sessions', 'projects']);
+  const log = useResource<Action[]>(`/actions?${scope}`, ['sessions']);
   const work = useResource<ProjectWork>(`/projects/${project.id}/work`, ['work', 'projects', 'sessions']);
 
   const own = sessions.filter(({ projectId }) => projectId === project.id);
@@ -419,6 +447,7 @@ export function ProjectPage({
     prs: work.data ? project.openPrs : null,
     artifacts: artifacts.data?.length ?? null,
     usage: null,
+    log: null,
   };
   const failed = work.data?.repos.filter(({ error }) => error) ?? [];
 
@@ -433,6 +462,7 @@ export function ProjectPage({
       </header>
       {project.notes && !editing && <p className="notes">{project.notes}</p>}
       <Hint project={project} onStatus={actions.onStatus} />
+      <ParkControls project={project} onChange={actions.reload} />
       {editing && <Settings project={project} actions={actions} onDone={() => setEditing(false)} />}
       <nav className="tabs" aria-label="About this project">
         {tabs.map((name) => (
@@ -460,6 +490,7 @@ export function ProjectPage({
       {current === 'prs' && <Pulls items={pulls} now={now} />}
       {current === 'artifacts' && <Artifacts artifacts={artifacts.data ?? []} now={now} />}
       {current === 'usage' && <Usage id={project.id} />}
+      {current === 'log' && <ActionLog actions={log.data ?? []} now={now} />}
     </div>
   );
 }

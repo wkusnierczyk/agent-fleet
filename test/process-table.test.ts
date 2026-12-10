@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { findSurface, ProcessTable, readPanes, readProcesses } from '../src/control/process-table.ts';
+import {
+  findSurface,
+  ProcessTable,
+  psColumns,
+  readPanes,
+  readProcesses,
+} from '../src/control/process-table.ts';
 import { type Run, run } from '../src/control/run.ts';
 import { applySignal } from '../src/core/session-state.ts';
 import { Store } from '../src/store/store.ts';
@@ -7,21 +13,21 @@ import { session } from './support/sessions.ts';
 
 /** In the form macOS gives; 400 runs in iTerm2, 600 in tmux, 700 in Terminal, 800 in no terminal. */
 const macos = `
-    1     0 Mon Dec  7 08:38:00 2026     ??       /sbin/launchd
-  100     1 Mon Dec  7 08:39:25 2026     ??       /Applications/iTerm.app/Contents/MacOS/iTerm2
-  200     1 Mon Dec  7 08:39:26 2026     ??       /Users/me/Library/Application Support/iTerm2/iTermServer-3.6.2
-  300   200 Wed Dec  9 23:55:00 2026     ttys000  -zsh
-  400   300 Wed Dec  9 23:55:06 2026     ttys000  claude
-  500   300 Wed Dec  9 23:56:00 2026     ??       tmux
-  550   500 Wed Dec  9 23:56:01 2026     ttys004  -zsh
-  600   550 Wed Dec  9 23:56:06 2026     ttys004  claude
-  650     1 Wed Dec  9 23:57:00 2026     ??       /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal
-  700   650 Wed Dec  9 23:57:06 2026     ttys005  claude
-  800     1 Wed Dec  9 23:58:06 2026     ??       claude
+    1     0 Ss   Mon Dec  7 08:38:00 2026     ??       /sbin/launchd
+  100     1 Ss   Mon Dec  7 08:39:25 2026     ??       /Applications/iTerm.app/Contents/MacOS/iTerm2
+  200     1 Ss   Mon Dec  7 08:39:26 2026     ??       /Users/me/Library/Application Support/iTerm2/iTermServer-3.6.2
+  300   200 Ss   Wed Dec  9 23:55:00 2026     ttys000  -zsh
+  400   300 Ss   Wed Dec  9 23:55:06 2026     ttys000  claude
+  500   300 Ss   Wed Dec  9 23:56:00 2026     ??       tmux
+  550   500 Ss   Wed Dec  9 23:56:01 2026     ttys004  -zsh
+  600   550 Ss   Wed Dec  9 23:56:06 2026     ttys004  claude
+  650     1 Ss   Wed Dec  9 23:57:00 2026     ??       /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal
+  700   650 Ss   Wed Dec  9 23:57:06 2026     ttys005  claude
+  800     1 Ss   Wed Dec  9 23:58:06 2026     ??       claude
 `;
 const linux = `
-      1       0 Mon Dec  7 08:38:00 2026 ?        systemd
-    600     550 Wed Dec  9 23:56:06 2026 pts/4    claude
+      1       0 Ss   Mon Dec  7 08:38:00 2026 ?        systemd
+    600     550 Ss   Wed Dec  9 23:56:06 2026 pts/4    claude
 `;
 
 test('the process table is read as macOS and as Linux give it', () => {
@@ -37,6 +43,10 @@ test('the process table is read as macOS and as Linux give it', () => {
   });
   expect(readProcesses(linux).get(600)).toMatchObject({ tty: 'pts/4', command: 'claude' });
   expect(readProcesses(linux).get(1)?.tty).toBeNull();
+});
+
+test('a process that has ended and was not taken note of is not there', () => {
+  expect(readProcesses(macos.replace('600   550 Ss ', '600   550 Z  ')).has(600)).toBe(false);
 });
 
 test.each([
@@ -55,7 +65,7 @@ test('a tmux pane that could not be read is not taken for the iTerm2 tab its ser
 });
 
 describe('a session', () => {
-  const own = `  ${process.pid}     1 Wed Dec  9 23:00:00 2026     ??       node\n`;
+  const own = `  ${process.pid}     1 S+   Wed Dec  9 23:00:00 2026     ??       node\n`;
   const setup = (ps: string, tmux = '/dev/ttys004 %7\n') => {
     const store = new Store(':memory:');
     const texts = { ps, tmux };
@@ -75,9 +85,19 @@ describe('a session', () => {
     const { store, texts, table } = setup(macos + own);
     store.insertSession(session({ pid: 600 }));
     await table.poll();
-    texts.ps = macos.replace('600   550 Wed Dec  9 23:56:06', '600   550 Thu Dec 10 08:00:00') + own;
+    texts.ps =
+      macos.replace('600   550 Ss   Wed Dec  9 23:56:06', '600   550 Ss   Thu Dec 10 08:00:00') + own;
     await table.poll(() => 5000);
     expect(store.session('s1')).toMatchObject({ state: 'ended', endReason: 'process_gone', endedAt: 5000 });
+  });
+
+  test('ends when its process is not in the list, even while its number still answers', async () => {
+    const { store, texts, table } = setup(macos + own);
+    store.insertSession(session({ pid: 600 }));
+    await table.poll();
+    texts.ps = macos.replace('600   550 Ss ', '600   550 Z  ') + own;
+    await table.poll(() => 5000);
+    expect(store.session('s1')?.state).toBe('ended');
   });
 
   test('resumed in another process is looked up afresh', () => {
@@ -100,7 +120,7 @@ describe('a session', () => {
 });
 
 test('this machine’s own process table can be read', async () => {
-  const { code, out } = await run('ps', ['-axo', 'pid=,ppid=,lstart=,tty=,comm=']);
+  const { code, out } = await run('ps', psColumns);
   expect(code).toBe(0);
   const me = readProcesses(out).get(process.pid);
   expect(me?.parent).toBe(process.ppid);
