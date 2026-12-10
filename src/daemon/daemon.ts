@@ -2,11 +2,14 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
+import { readConfig } from '../config.ts';
 import { Correlator } from '../core/correlator.ts';
+import { Limits } from '../core/limits.ts';
 import { WorkspaceTracker } from '../core/workspaces.ts';
 import type { UsageSample } from '../model.ts';
-import { databasePath, endpointPath, hookTokenPath, tokenPath } from '../paths.ts';
+import { databasePath, endpointPath, hookTokenPath, rateLimitsPath, tokenPath } from '../paths.ts';
 import type { HookEvent } from '../providers/claude/hook-event.ts';
+import { EndpointLimits, StatusLineLimits } from '../providers/claude/limits.ts';
 import { ProcessFiles } from '../providers/claude/process-files.ts';
 import { hookSignal } from '../providers/claude/signals.ts';
 import { TranscriptWatcher } from '../providers/claude/transcript-watcher.ts';
@@ -17,6 +20,9 @@ import { WorkQueue } from './queue.ts';
 import { loadToken } from './token.ts';
 
 export const defaultPort = 4711;
+
+/** How often the plan's limits are read. */
+const limitsEveryMs = 10_000;
 
 /** How often the branch of each running session's workspace is looked at. */
 const refreshEveryMs = 30_000;
@@ -90,8 +96,21 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         store.recordUsage(sample);
       }
     });
+  const limits = new Limits(
+    store,
+    'claude',
+    options.claudeDir
+      ? [
+          new StatusLineLimits([rateLimitsPath(home), join(options.claudeDir, 'plan-usage.json')]),
+          new EndpointLimits({
+            claudeDir: options.claudeDir,
+            enabled: () => readConfig(home)['limits.claude-endpoint'],
+          }),
+        ]
+      : [],
+  );
   const onHook = options.process ?? takeHook;
-  const app = createApp({ token, hookToken, store, changes, queue, onHook, onUsage: takeUsage });
+  const app = createApp({ token, hookToken, store, limits, changes, queue, onHook, onUsage: takeUsage });
 
   const server = serve({ fetch: app.fetch, port, hostname: host });
   try {
@@ -125,6 +144,10 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const poller = setInterval(() => queue.add(poll), pollEveryMs);
   transcripts?.start();
   void workspaces.placeAll();
+  let limitsPolled = limits.poll(Date.now());
+  const limitsPoller = setInterval(() => {
+    limitsPolled = limits.poll(Date.now());
+  }, limitsEveryMs);
   const refresher = setInterval(() => void workspaces.refresh(), refreshEveryMs);
 
   return {
@@ -139,6 +162,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     async stop() {
       clearInterval(poller);
       clearInterval(refresher);
+      clearInterval(limitsPoller);
+      await limitsPolled;
       await transcripts?.stop();
       await new Promise((resolve) => {
         server.close(resolve);

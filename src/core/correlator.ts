@@ -68,5 +68,6 @@ export class Correlator {
       });
     }
     this.#store.pruneEvents(now - keepEventsMs);
+    this.#store.pruneLimitReadings(now - keepEventsMs);
   }
 }
