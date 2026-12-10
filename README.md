@@ -1,6 +1,6 @@
 # agent-fleet
 
-One console over every coding-agent project you run. It shows each project's status, sessions, tasks, issues, pull requests, artifacts and live token use against the plan's limits. It can interrupt and stop sessions, send them messages, park and resume a whole project, and start sessions of its own. Several subscriptions and providers come next.
+One console over every coding-agent project you run. It shows each project's status, sessions, tasks, issues, pull requests, artifacts and live token use against the plan's limits. It can interrupt and stop sessions, send them messages, park and resume a whole project, and start sessions of its own. It follows Claude Code, Codex CLI and Gemini CLI, on as many subscriptions as you have.
 
 It finds sessions by itself. Nothing has to be started from it.
 
@@ -35,6 +35,7 @@ Where your sessions ran shows up in the inbox. Make projects of those places, an
 | `fleet park`, `resume` | Stops a project's sessions, and takes them up again |
 | `fleet launch` | Starts a session that the daemon runs, or goes on with an ended one (`--resume`) |
 | `fleet log` | Everything that was done to sessions from here |
+| `fleet accounts` | Lists the accounts that are followed. `add`, `remove` |
 | `fleet usage` | Tokens by project. `--by session`, `agent`, `model`, `day`…, `--days 7` |
 | `fleet limits` | How much of the plan's windows is used |
 | `fleet status` | Whether the daemon runs, and what it has seen |
@@ -54,9 +55,21 @@ A key is sent only when the session's own process says it is working or at its p
 
 A session started from a project's page, or with `fleet launch`, runs under the daemon through the Claude Agent SDK, with your own `claude` and its settings. It has no terminal. What it asks shows at the top of the board, where you answer it. It ends with the daemon, and can be gone on with later, in the console or with `claude --resume`.
 
+### Accounts and providers
+
+The usual directories (`~/.claude`, `~/.codex`, `~/.gemini`) are followed from the start. Another account is a directory of its own, such as a second Claude Code config directory:
+
+```sh
+CLAUDE_CONFIG_DIR=~/.claude-work claude          # sign in there once
+fleet accounts add work ~/.claude-work
+fleet hooks install --claude-dir ~/.claude-work
+```
+
+Claude Code can be controlled and started from the console. For Codex CLI and Gemini CLI it shows sessions and usage, and for Codex the limits. Neither says on disk when it waits for an approval, so such a session shows as working. [What Gemini CLI offers](docs/providers/gemini.md).
+
 ### Plan limits
 
-Claude Code tells the plan's limits to its status line, and nowhere else that is documented. Either make `fleet statusline` the status line, in `~/.claude/settings.json`:
+Codex writes its plan's limits into its sessions, where they are read. Claude Code tells them to its status line, and nowhere else that is documented. Either make `fleet statusline` the status line, in `~/.claude/settings.json`:
 
 ```json
 { "statusLine": { "type": "command", "command": "fleet statusline" } }
@@ -77,7 +90,7 @@ Issues and pull requests come through the `gh` command's sign-in (`gh auth login
 
 Everything is under `~/.agent-fleet` (or `AGENT_FLEET_HOME`), readable by you alone: sessions with their directories, branches, models, states and token counts; your projects; titles of tasks, issues and pull requests; paths of files written and links to published pages. Prompts, replies, and other tool input and output are never stored. What a session started by the console asks and says is held in memory while it runs.
 
-The daemon listens on `127.0.0.1` only. It calls GitHub for your projects' repositories and, only if you turn on `limits.claude-endpoint`, Anthropic for your limits. Outside its own directory it writes one thing, the hooks block in Claude Code's `settings.json`, and only when you run `fleet hooks install` or `uninstall`.
+The daemon listens on `127.0.0.1` only. It calls GitHub for your projects' repositories and, only if you turn on `limits.claude-endpoint`, Anthropic for your limits. Outside its own directory it writes one thing, the hooks block in a Claude Code `settings.json`, and only when you run `fleet hooks install` or `uninstall`.
 
 ## Develop
 
