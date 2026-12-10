@@ -1,0 +1,44 @@
+{
+  "name": "agent-fleet",
+  "version": "0.1.0",
+  "description": "Local-first console over every coding-agent project you run",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wkusnierczyk/agent-fleet.git"
+  },
+  "engines": {
+    "node": ">=22.22"
+  },
+  "bin": {
+    "fleet": "dist/cli/main.js"
+  },
+  "files": [
+    "dist",
+    "release-notes"
+  ],
+  "scripts": {
+    "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json && node scripts/finish-build.mjs",
+    "types": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "check": "npm run types && npm run lint && npm run build && npm test"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "better-sqlite3": "^13.2.0",
+    "commander": "^15.1.0",
+    "hono": "^5.0.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

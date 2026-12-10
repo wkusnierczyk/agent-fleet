@@ -1,0 +1,83 @@
+# Checks on every pull request and on every push to main and dev-*. Reads no secrets; read-only access.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, "dev-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Only a release branch may go to main; an issue's branch goes to a dev-* branch.
+  target:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: The pull request targets the right branch
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          if [ "$BASE" = main ]; then
+            case "$HEAD" in dev-*) ;; *) echo "Only dev-* goes to main; retarget this to the open dev-* branch."; exit 1 ;; esac
+          fi
+
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Node the package supports, and the newest.
+          - { os: ubuntu-24.04, node: "22.22" }
+          - { os: ubuntu-24.04, node: "26" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  # Slow to start, and dear in a private repository: after a merge, not on each pull request.
+  macos:
+    if: github.event_name == 'push'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  # The one check `main` requires: green only when every job above is, or was not meant to run.
+  build:
+    if: always()
+    needs: [target, check, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ needs.target.result }} ${{ needs.check.result }}
+          MACOS: ${{ needs.macos.result }}
+          WANTED: ${{ github.event_name == 'push' && 'success' || 'skipped' }}
+        run: |
+          echo "$RESULTS $MACOS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+          [ "$MACOS" = "$WANTED" ]
