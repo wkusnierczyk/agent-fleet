@@ -18,7 +18,12 @@ export async function testDaemon(options: Partial<DaemonOptions> = {}): Promise<
   return daemon;
 }
 
-export const post = (daemon: Daemon, path: string, body: unknown, token: string | null = daemon.token) =>
+export const post = (
+  daemon: Daemon,
+  path: string,
+  body: unknown,
+  token: string | null = path.startsWith('/hooks/') ? daemon.hookToken : daemon.token,
+) =>
   fetch(daemon.url + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },

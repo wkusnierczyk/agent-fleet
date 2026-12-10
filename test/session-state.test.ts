@@ -12,7 +12,7 @@ function play(events: [name: string, over?: Record<string, unknown>, at?: number
   let clock = 100_000;
   const states = events.map(([name, over = {}, at]) => {
     clock = at ?? clock + 2000;
-    const event = readHookEvent(hook(name, over), clock);
+    const event = readHookEvent(hook(name, over), clock, over.fleet_pid as number | undefined);
     if (!event) throw new Error('not an event');
     const session = correlator.signal(hookSignal(event));
     expect(store.session('s1')).toEqual(session);
