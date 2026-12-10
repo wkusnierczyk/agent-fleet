@@ -1,8 +1,10 @@
-import { isAsking } from '../core/session-state.ts';
-import type { Action, Operation, Session } from '../model.ts';
-import type { HookEvent } from '../providers/claude/hook-event.ts';
-import type { Store } from '../store/store.ts';
-import type { Driver, DriverResult } from './dispatcher.ts';
+import type { DriverResult } from '../../control/dispatcher.ts';
+import type { Replies } from '../../core/provider.ts';
+import { isAsking } from '../../core/session-state.ts';
+import type { Action, Operation, Session } from '../../model.ts';
+import type { Store } from '../../store/store.ts';
+
+import type { HookEvent } from './hook-event.ts';
 
 /** How long a message or an interrupt waits for a tool call to answer. */
 const patienceMs = 10 * 60 * 1000;
@@ -26,7 +28,7 @@ interface Waiting {
  * is empty and changes nothing.
  * https://code.claude.com/docs/en/hooks#json-output
  */
-export class HookReplies implements Driver {
+export class HookReplies implements Replies {
   readonly #store: Store;
   readonly #waiting = new Map<string, Waiting[]>();
 
@@ -44,7 +46,10 @@ export class HookReplies implements Driver {
   }
 
   /** The reply to an event. Called while the session waits, so it only looks at what is at hand. */
-  reply(event: HookEvent, now: number): { body: object; halted: boolean } {
+  reply(
+    event: Pick<HookEvent, 'name' | 'sessionId' | 'agentId'>,
+    now: number,
+  ): { body: object; halted: boolean } {
     const none = { body: {}, halted: false };
     const entries = this.#waiting.get(event.sessionId);
     if (!entries) return none;

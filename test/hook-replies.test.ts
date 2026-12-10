@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { Dispatcher } from '../src/control/dispatcher.ts';
-import { HookReplies } from '../src/control/hook-replies.ts';
 import type { Action, Session } from '../src/model.ts';
 import { readHookEvent } from '../src/providers/claude/hook-event.ts';
+import { HookReplies } from '../src/providers/claude/hook-replies.ts';
 import { Store } from '../src/store/store.ts';
 import { call, hook, post, testDaemon } from './support/daemon.ts';
 import { session } from './support/sessions.ts';

@@ -3,13 +3,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { Dispatcher } from '../src/control/dispatcher.ts';
-import { KeyDriver } from '../src/control/keys.ts';
+import { KeyDriver, typeable } from '../src/control/keys.ts';
 import { ProcessTable } from '../src/control/process-table.ts';
 import { type Run, run } from '../src/control/run.ts';
-import { promptText, showsQuestion, typeable } from '../src/control/screen.ts';
 import { Tmux } from '../src/control/tmux.ts';
 import { Correlator } from '../src/core/correlator.ts';
 import { ProcessFiles } from '../src/providers/claude/process-files.ts';
+import { promptText, showsQuestion } from '../src/providers/claude/screen.ts';
 import { Store } from '../src/store/store.ts';
 import { temporaryDirectory } from './support/daemon.ts';
 import { session } from './support/sessions.ts';
@@ -133,7 +133,7 @@ describe.runIf(hasTmux)('in a real tmux pane', () => {
     await vi.waitFor(() => expect(files.live('s1')).toBe('idle'), 5000);
     await new ProcessTable(store, tmux).poll();
     expect(store.session('s1')).toMatchObject({ surface: 'tmux', pane: expect.stringMatching(/^%\d+$/) });
-    const driver = new KeyDriver(new Tmux(tmux), files.live);
+    const driver = new KeyDriver(new Tmux(tmux), files.live, () => ({ showsQuestion, promptText }));
     const dispatcher = new Dispatcher({ store, live: files.live, drivers: { tmux: driver } });
     const lines = (name: string) =>
       existsSync(join(directory, name))

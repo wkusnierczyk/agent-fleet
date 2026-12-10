@@ -2,16 +2,10 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import { configPath } from './paths.ts';
+import { providerSettings } from './providers/settings.ts';
 
 /** The user's settings. Every one has a default, and the file holds only what was changed. */
-export const settings = {
-  'limits.claude-endpoint': {
-    schema: z.boolean(),
-    default: false as boolean,
-    description:
-      'ask Anthropic for the plan’s limits with your own sign-in. The address is not documented and can change; check that your terms allow it',
-  },
-} as const;
+export const settings = { ...providerSettings } as const;
 
 export type SettingName = keyof typeof settings;
 export type Config = { [Name in SettingName]: z.infer<(typeof settings)[Name]['schema']> };

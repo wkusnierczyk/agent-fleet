@@ -32,15 +32,3 @@ export function promptText(screen: string): string | null {
   }
   return null;
 }
-
-/** A text safe to type: no control characters, which would be keys of their own, but new lines and tabs. */
-export function typeable(text: string): string {
-  return (
-    text
-      .replaceAll('\r\n', '\n')
-      .replaceAll('\r', '\n')
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is taken out
-      .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
-      .trim()
-  );
-}

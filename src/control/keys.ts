@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { ScreenReader } from '../core/provider.ts';
 import type { Operation, Session } from '../model.ts';
 import type { Driver, DriverResult } from './dispatcher.ts';
 import type { LiveStatus } from './plan.ts';
-import { promptText, showsQuestion, typeable } from './screen.ts';
 
 /** The keys of one terminal program. Each method throws `KeysError` when it cannot do its part. */
 export interface Keyboard {
@@ -21,6 +21,18 @@ export class KeysError extends Error {}
 const effectMs = 3000;
 const lookMs = 100;
 
+/** A text safe to type: no control characters, which would be keys of their own, but new lines and tabs. */
+export function typeable(text: string): string {
+  return (
+    text
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is taken out
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+      .trim()
+  );
+}
+
 const failed = (reason: string): DriverResult => ({ outcome: 'failed', reason });
 
 /**
@@ -31,10 +43,16 @@ const failed = (reason: string): DriverResult => ({ outcome: 'failed', reason })
 export class KeyDriver implements Driver {
   readonly #keyboard: Keyboard;
   readonly #live: (sessionId: string) => LiveStatus | null;
+  readonly #reader: (session: Session) => ScreenReader | undefined;
 
-  constructor(keyboard: Keyboard, live: (sessionId: string) => LiveStatus | null) {
+  constructor(
+    keyboard: Keyboard,
+    live: (sessionId: string) => LiveStatus | null,
+    reader: (session: Session) => ScreenReader | undefined,
+  ) {
     this.#keyboard = keyboard;
     this.#live = live;
+    this.#reader = reader;
   }
 
   async send(operation: Operation, session: Session, _: unknown, text: string): Promise<DriverResult> {
@@ -50,8 +68,10 @@ export class KeyDriver implements Driver {
 
   /** Why no key may be sent now; null when one may. The process is asked last, right before the key. */
   async #forbids(session: Session, wanted: LiveStatus): Promise<string | null> {
+    const reader = this.#reader(session);
+    if (!reader) return 'Its screen cannot be read, so no key is sent.';
     const screen = await this.#keyboard.screen(session);
-    if (showsQuestion(screen)) return 'Its screen shows a question, where a key would be an answer.';
+    if (reader.showsQuestion(screen)) return 'Its screen shows a question, where a key would be an answer.';
     const live = this.#live(session.id);
     if (live === wanted) return null;
     if (live === 'waiting') return 'A question has come up on its screen.';
@@ -76,7 +96,7 @@ export class KeyDriver implements Driver {
 
   async #message(session: Session, text: string): Promise<DriverResult> {
     if (text === '') return failed('There is nothing to type.');
-    const typed = promptText(await this.#keyboard.screen(session));
+    const typed = this.#reader(session)?.promptText(await this.#keyboard.screen(session)) ?? null;
     if (typed === null) return failed('Its prompt does not show.');
     if (typed !== '' && !isPlaceholder(typed)) return failed('Something is typed into its prompt already.');
     const no = await this.#forbids(session, 'idle');

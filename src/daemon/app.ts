@@ -6,10 +6,8 @@ import { bodyLimit } from 'hono/body-limit';
 import type { Dispatcher } from '../control/dispatcher.ts';
 import type { Parking } from '../control/parking.ts';
 import type { Limits } from '../core/limits.ts';
+import type { ProviderAdapter, ProviderEvent } from '../core/provider.ts';
 import type { UsageSample } from '../model.ts';
-import { type HookEvent, readHookEvent } from '../providers/claude/hook-event.ts';
-import type { ManagedSessions } from '../providers/claude/managed.ts';
-import { readApiRequests } from '../providers/claude/telemetry.ts';
 import type { Store } from '../store/store.ts';
 import { version } from '../version.ts';
 import { Access } from './access.ts';
@@ -17,7 +15,7 @@ import type { Changes } from './changes.ts';
 import type { WorkQueue } from './queue.ts';
 import { controlRoutes } from './routes/control.ts';
 import { eventRoutes } from './routes/events.ts';
-import { managedRoutes } from './routes/managed.ts';
+import { type Launcher, managedRoutes } from './routes/managed.ts';
 import { projectRoutes } from './routes/projects.ts';
 import { sessionRoutes } from './routes/sessions.ts';
 import { usageRoutes } from './routes/usage.ts';
@@ -27,18 +25,20 @@ export interface AppOptions {
   /** Lets its holder send hook events and nothing else: the agents' own settings carry it. */
   hookToken: string;
   store: Store;
-  limits: Limits;
+  /** One for each account. */
+  limits: readonly Limits[];
   dispatcher: Dispatcher;
   parking: Parking;
-  managed: ManagedSessions;
+  launcher: Launcher;
   changes: Changes;
   /** Where the work goes that a request leaves for after its reply. */
   queue: WorkQueue;
   /** Processes a hook event, after the hook has its reply. */
-  onHook: (event: HookEvent, halted: boolean) => void;
+  onHook: (event: ProviderEvent, halted: boolean) => void;
   /** What to say to the session in the reply to a hook event; it is worked out while the session waits. */
-  reply: (event: HookEvent) => { body: object; halted: boolean };
-  onUsage: (samples: UsageSample[]) => void;
+  reply: (provider: string, event: ProviderEvent) => { body: object; halted: boolean };
+  onUsage: (samples: UsageSample[], provider: string) => void;
+  providers: ReadonlyMap<string, ProviderAdapter>;
   now?: () => number;
 }
 
@@ -66,12 +66,13 @@ export function createApp({
   limits,
   dispatcher,
   parking,
-  managed,
+  launcher,
   changes,
   queue,
   onHook,
   reply,
   onUsage,
+  providers,
   now = Date.now,
 }: AppOptions) {
   const app = new Hono<{ Bindings: HttpBindings }>();
@@ -92,30 +93,35 @@ export function createApp({
 
   app.route('/api', sessionRoutes(store));
   app.route('/api', controlRoutes(store, dispatcher, parking));
-  app.route('/api', managedRoutes(store, managed));
+  app.route('/api', managedRoutes(store, launcher));
   app.route('/api', usageRoutes(store, now));
 
-  app.get('/api/limits', (c) => c.json([limits.status(now())]));
+  app.get('/api/limits', (c) => c.json(limits.map((each) => each.status(now()))));
 
-  app.post('/hooks/claude', bodyLimit({ maxSize: maxBody }), async (c) => {
+  app.post('/hooks/:provider', bodyLimit({ maxSize: maxBody }), async (c) => {
+    const provider = providers.get(c.req.param('provider'));
+    if (!provider?.readHook) return c.json({ error: 'no such provider' }, 404);
     let input: unknown;
     try {
       input = await c.req.json();
     } catch {
       return c.json({ error: 'not JSON' }, 400);
     }
-    const event = readHookEvent(input, now(), Number(c.req.header('x-fleet-pid')));
+    const event = provider.readHook(input, now(), Number(c.req.header('x-fleet-pid')));
     if (!event) return c.json({ error: 'not a hook event' }, 400);
     c.env.outgoing.once('close', queue.hold());
-    const { body, halted } = reply(event);
+    const { body, halted } = reply(provider.name, event);
     queue.add(() => onHook(event, halted));
     return c.json(body);
   });
 
   // Telemetry, as OTLP over HTTP in JSON. An empty object says that everything was taken.
   app.post('/otlp/v1/logs', bodyLimit({ maxSize: maxBody }), async (c) => {
-    const samples = readApiRequests(await c.req.json().catch(() => null));
-    if (samples.length > 0) queue.add(() => onUsage(samples));
+    const body: unknown = await c.req.json().catch(() => null);
+    for (const provider of providers.values()) {
+      const samples = provider.readTelemetry?.(body) ?? [];
+      if (samples.length > 0) queue.add(() => onUsage(samples, provider.name));
+    }
     return c.json({});
   });
 

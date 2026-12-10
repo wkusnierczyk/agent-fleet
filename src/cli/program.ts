@@ -1,95 +1,25 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
-import { Command, InvalidArgumentError } from 'commander';
+import { Command } from 'commander';
 import { defaultPort, startDaemon } from '../daemon/daemon.ts';
-import { loadToken } from '../daemon/token.ts';
 import type { SessionSummary } from '../model.ts';
-import { claudeConfigDir, fleetHome, hookTokenPath } from '../paths.ts';
-import {
-  type Change,
-  type HooksTarget,
-  hookEvents,
-  hooksStatus,
-  installHooks,
-  uninstallHooks,
-} from '../providers/claude/hooks-install.ts';
+import { fleetHome } from '../paths.ts';
+import { allProviders } from '../providers/index.ts';
 import { GitHub } from '../trackers/github.ts';
 import { version } from '../version.ts';
 import { Client } from './client.ts';
 import { configCommand } from './config.ts';
 import { controlCommands } from './control.ts';
 import { sessionTable } from './format.ts';
-import { limitsCommand, statusLineCommand } from './limits.ts';
+import { limitsCommand } from './limits.ts';
+import { portNumber } from './port.ts';
 import { projectsCommand } from './projects.ts';
 import { usageCommand } from './usage.ts';
 
-function portNumber(value: string): number {
-  const port = Number(value);
-  if (!Number.isInteger(port) || port < 0 || port > 65535)
-    throw new InvalidArgumentError('not a port number');
-  return port;
-}
-
-interface HooksOptions {
-  claudeDir: string;
-  port: number;
-  dryRun?: boolean;
-  telemetry?: boolean;
-}
-
-function hooksTarget({ claudeDir, port, telemetry }: HooksOptions): HooksTarget {
-  const home = fleetHome();
-  return {
-    home,
-    claudeDir,
-    url: `http://127.0.0.1:${port}`,
-    hookToken: loadToken(hookTokenPath(home)),
-    telemetry,
-  };
-}
-
-function reportChange(change: Change, dryRun: boolean, done: string): void {
-  if (!change.changed) console.log(`${change.path}: nothing to change.`);
-  else if (dryRun) console.log(`${change.path} would become:\n${JSON.stringify(change.after, null, 2)}`);
-  else console.log(`${change.path}: ${done}${change.backup ? ` The file as it was: ${change.backup}` : ''}`);
-}
-
-function hooksCommand(): Command {
-  const command = new Command('hooks').description(
-    'the hooks that tell the daemon what Claude Code sessions do',
-  );
-  const add = (name: string, description: string) =>
-    command
-      .command(name)
-      .description(description)
-      .option('--claude-dir <path>', 'the Claude config directory', claudeConfigDir())
-      .option('-p, --port <port>', 'the daemon’s port', portNumber, defaultPort);
-  add('install', `add them to the user-level settings (${hookEvents.length} events; nothing else is changed)`)
-    .option(
-      '--telemetry',
-      'also have Claude Code send its usage events, which carry the cost of each request',
-    )
-    .option('--no-telemetry', 'stop sending them')
-    .option('--dry-run', 'print the settings as they would be, and write nothing')
-    .action((options: HooksOptions) => {
-      const dryRun = options.dryRun ?? false;
-      const change = installHooks(hooksTarget(options), { dryRun });
-      reportChange(change, dryRun, 'hooks installed. Sessions started from now on use them.');
-    });
-  add('uninstall', 'take them out again')
-    .option('--dry-run', 'print the settings as they would be, and write nothing')
-    .action((options: HooksOptions) => {
-      const dryRun = options.dryRun ?? false;
-      reportChange(uninstallHooks(fleetHome(), options.claudeDir, { dryRun }), dryRun, 'hooks taken out.');
-    });
-  add('status', 'say whether they are installed').action((options: HooksOptions) => {
-    console.log(`${options.claudeDir}: ${hooksStatus(hooksTarget(options))}`);
-  });
-  return command;
-}
-
 /** The `fleet` command. Built afresh on each call, so tests can run it more than once. */
 export function createProgram(): Command {
+  const providers = allProviders();
   const program = new Command('fleet')
     .description('One console over every coding-agent project you run.')
     .version(version);
@@ -101,7 +31,10 @@ export function createProgram(): Command {
     .action(async ({ port }: { port: number }) => {
       const daemon = await startDaemon({
         home: fleetHome(),
-        claudeDir: claudeConfigDir(),
+        providers,
+        accounts: providers
+          .map((provider) => ({ provider: provider.name, directory: provider.defaultDirectory() }))
+          .filter(({ directory }) => existsSync(directory)),
         trackers: [new GitHub()],
         port,
         log: (line) => console.error(line),
@@ -166,10 +99,11 @@ export function createProgram(): Command {
   for (const command of controlCommands()) program.addCommand(command);
   program.addCommand(usageCommand());
   program.addCommand(limitsCommand());
-  program.addCommand(statusLineCommand());
   program.addCommand(configCommand());
   program.addCommand(projectsCommand());
-  program.addCommand(hooksCommand());
+  for (const provider of providers) {
+    for (const command of provider.commands?.({ port: defaultPort }) ?? []) program.addCommand(command);
+  }
 
   return program;
 }

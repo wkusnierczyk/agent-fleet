@@ -3,6 +3,7 @@ import { Dispatcher, type Driver } from '../src/control/dispatcher.ts';
 import { ITerm2 } from '../src/control/iterm2.ts';
 import { KeyDriver } from '../src/control/keys.ts';
 import { type Run, run } from '../src/control/run.ts';
+import { promptText, showsQuestion } from '../src/providers/claude/screen.ts';
 import { Store } from '../src/store/store.ts';
 import { session } from './support/sessions.ts';
 
@@ -61,7 +62,10 @@ test.each([
       if (hooked) store.addEvent({ sessionId: 's1', at: 1, name: 'PreToolUse', detail: null });
       const live = () => 'busy' as const;
       const hook: Driver = { send: async () => ({ outcome: 'pending' }) };
-      const iterm2 = new KeyDriver(setup({ code: 1, err }).iterm, live);
+      const iterm2 = new KeyDriver(setup({ code: 1, err }).iterm, live, () => ({
+        showsQuestion,
+        promptText,
+      }));
       return new Dispatcher({ store, live, drivers: { hook, iterm2 } }).send('interrupt', 's1');
     };
     expect(await send(true)).toMatchObject({ mechanism: 'hook', outcome: 'pending' });

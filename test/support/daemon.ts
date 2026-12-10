@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
 import { type Daemon, type DaemonOptions, startDaemon } from '../../src/daemon/daemon.ts';
+import { claudeProvider } from '../../src/providers/claude/adapter.ts';
+import type { StartQuery } from '../../src/providers/claude/managed.ts';
 
 export function temporaryDirectory(name = 'fleet-'): string {
   const path = mkdtempSync(join(tmpdir(), name));
@@ -10,10 +12,29 @@ export function temporaryDirectory(name = 'fleet-'): string {
   return path;
 }
 
-/** A daemon on a free port and a home of its own, stopped when the test ends. */
-export async function testDaemon(options: Partial<DaemonOptions> = {}): Promise<Daemon> {
+export interface TestOptions extends Partial<DaemonOptions> {
+  /** A Claude config directory to follow, as the daemon's one account. */
+  claudeDir?: string;
+  /** Stands in for the Agent SDK. */
+  startQuery?: StartQuery;
+}
+
+/** The daemon's options for a test: one Claude account, or none. */
+export function testOptions({ claudeDir, startQuery, ...options }: TestOptions): DaemonOptions {
   const home = options.home ?? temporaryDirectory();
-  const daemon = await startDaemon({ port: 0, ...options, home });
+  const directory = claudeDir ?? (startQuery && temporaryDirectory());
+  return {
+    port: 0,
+    providers: [claudeProvider(startQuery && { start: startQuery })],
+    accounts: directory ? [{ provider: 'claude', directory }] : [],
+    ...options,
+    home,
+  };
+}
+
+/** A daemon on a free port and a home of its own, stopped when the test ends. */
+export async function testDaemon(options: TestOptions = {}): Promise<Daemon> {
+  const daemon = await startDaemon(testOptions(options));
   onTestFinished(() => daemon.stop());
   return daemon;
 }

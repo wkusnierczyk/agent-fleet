@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import type { ResumeCommand } from '../core/provider.ts';
 import type { ParkResult, ResumeResult } from '../model.ts';
 import type { Store } from '../store/store.ts';
 import type { Dispatcher } from './dispatcher.ts';
@@ -8,6 +9,8 @@ export interface ParkingOptions {
   store: Store;
   dispatcher: Dispatcher;
   run: Run;
+  /** What takes up a session; null when its account is not there any more. */
+  resume: (sessionId: string) => ResumeCommand | null;
   exists?: (directory: string) => boolean;
   now?: () => number;
 }
@@ -18,7 +21,7 @@ const quoted = (path: string): string =>
 
 /**
  * Parks a project: stops every session it has, and remembers which, so that they can be taken up
- * again. Claude Code has no pause; a stopped session goes on from its transcript when it is resumed.
+ * again. A stopped session goes on from its transcript when it is resumed.
  */
 export class Parking {
   readonly #options: Required<ParkingOptions>;
@@ -59,7 +62,7 @@ export class Parking {
 
   /** Starts the parked sessions in new tmux windows, or says what starts each. */
   async resume(projectId: number): Promise<ResumeResult[]> {
-    const { store, run, exists } = this.#options;
+    const { store, run, exists, resume } = this.#options;
     store.unmarkParked(projectId);
     const parked = store.parkedSessions(projectId);
     const tmux = parked.length > 0 && (await run('tmux', ['has-session'])).code === 0;
@@ -74,8 +77,21 @@ export class Parking {
         results.push({ sessionId, started: false, command: null, reason });
         continue;
       }
-      const command = `cd ${quoted(directory)} && claude --resume ${sessionId}`;
-      const window = ['new-window', '-d', '-c', directory, 'claude', '--resume', sessionId];
+      const how = resume(sessionId);
+      if (!how) {
+        results.push({
+          sessionId,
+          started: false,
+          command: null,
+          reason: 'Its account is not there any more.',
+        });
+        continue;
+      }
+      const env = Object.entries(how.env);
+      const words = [...env.map(([name, value]) => `${name}=${quoted(value)}`), ...how.command.map(quoted)];
+      const command = `cd ${quoted(directory)} && ${words.join(' ')}`;
+      const variables = env.flatMap(([name, value]) => ['-e', `${name}=${value}`]);
+      const window = ['new-window', '-d', '-c', directory, ...variables, ...how.command];
       const { code, err } = tmux ? await run('tmux', window) : { code: null, err: '' };
       const started = code === 0;
       const reason = started

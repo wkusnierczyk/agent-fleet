@@ -396,3 +396,9 @@ export interface ManagedStatus {
   lastReply: string | null;
   questions: PendingQuestion[];
 }
+
+/** A provider's directory with its own sign-in, settings and sessions. */
+export interface AccountSource {
+  provider: string;
+  directory: string;
+}
