@@ -3,6 +3,7 @@ import type { HttpBindings } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import type { Dispatcher } from '../control/dispatcher.ts';
 import type { Limits } from '../core/limits.ts';
 import type { UsageSample } from '../model.ts';
 import { type HookEvent, readHookEvent } from '../providers/claude/hook-event.ts';
@@ -12,6 +13,7 @@ import { version } from '../version.ts';
 import { Access } from './access.ts';
 import type { Changes } from './changes.ts';
 import type { WorkQueue } from './queue.ts';
+import { controlRoutes } from './routes/control.ts';
 import { eventRoutes } from './routes/events.ts';
 import { projectRoutes } from './routes/projects.ts';
 import { sessionRoutes } from './routes/sessions.ts';
@@ -23,6 +25,7 @@ export interface AppOptions {
   hookToken: string;
   store: Store;
   limits: Limits;
+  dispatcher: Dispatcher;
   changes: Changes;
   /** Where the work goes that a request leaves for after its reply. */
   queue: WorkQueue;
@@ -54,6 +57,7 @@ export function createApp({
   hookToken,
   store,
   limits,
+  dispatcher,
   changes,
   queue,
   onHook,
@@ -77,6 +81,7 @@ export function createApp({
   app.route('/api', projectRoutes(store, now));
 
   app.route('/api', sessionRoutes(store));
+  app.route('/api', controlRoutes(store, dispatcher));
   app.route('/api', usageRoutes(store, now));
 
   app.get('/api/limits', (c) => c.json([limits.status(now())]));

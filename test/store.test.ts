@@ -61,6 +61,8 @@ const allowed: Record<string, string[]> = {
   session_events: ['id', 'session_id', 'at', 'name', 'detail'],
   agents: ['session_id', 'id', 'kind', 'state', 'started_at', 'last_activity_at'],
   tasks: ['session_id', 'id', 'title', 'state', 'created_at', 'updated_at'], // the title is the task's subject line
+  // The reason is the console's own wording, never the message sent.
+  actions: ['id', 'session_id', 'operation', 'mechanism', 'outcome', 'reason', 'requested_at', 'finished_at'],
   artifacts: ['session_id', 'kind', 'link', 'first_at', 'last_at'],
   limit_readings: ['provider', 'window', 'at', 'used', 'resets_at'],
   transcripts: ['path', 'inode', 'offset', 'parser'],
