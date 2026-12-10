@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Correlator } from '../core/correlator.ts';
+import { WorkspaceTracker } from '../core/workspaces.ts';
 import { databasePath, endpointPath, hookTokenPath, tokenPath } from '../paths.ts';
 import type { HookEvent } from '../providers/claude/hook-event.ts';
 import { ProcessFiles } from '../providers/claude/process-files.ts';
@@ -14,6 +15,9 @@ import { WorkQueue } from './queue.ts';
 import { loadToken } from './token.ts';
 
 export const defaultPort = 4711;
+
+/** How often the branch of each running session's workspace is looked at. */
+const refreshEveryMs = 30_000;
 
 /** How often the running processes are looked at. */
 const pollEveryMs = 1000;
@@ -67,6 +71,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const store = new Store(databasePath(home));
   const queue = new WorkQueue((error) => log(`event not processed: ${error}`));
   const correlator = new Correlator(store, options.processExists);
+  const workspaces = new WorkspaceTracker(store, log);
+  correlator.onSession = (session) => workspaces.note(session);
   const takeHook = (event: HookEvent) =>
     store.transaction(() => {
       correlator.signal(hookSignal(event));
@@ -106,21 +112,28 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   queue.add(poll);
   const poller = setInterval(() => queue.add(poll), pollEveryMs);
   transcripts?.start();
+  void workspaces.placeAll();
+  const refresher = setInterval(() => void workspaces.refresh(), refreshEveryMs);
 
   return {
     url,
     token,
     hookToken,
     store,
-    settled: () => queue.drained(),
+    async settled() {
+      await queue.drained();
+      await workspaces.settle();
+    },
     async stop() {
       clearInterval(poller);
+      clearInterval(refresher);
       await transcripts?.stop();
       await new Promise((resolve) => {
         server.close(resolve);
         if ('closeAllConnections' in server) server.closeAllConnections();
       });
       await queue.drained();
+      await workspaces.stop();
       if (readEndpoint(home)?.url === url) rmSync(endpointPath(home), { force: true });
       store.close();
     },

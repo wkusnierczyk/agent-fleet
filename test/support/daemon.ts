@@ -39,3 +39,11 @@ export const hook = (name: string, over: Record<string, unknown> = {}) => ({
   permission_mode: 'default',
   ...over,
 });
+
+/** A request to the API, with the token. */
+export const call = (daemon: Daemon, method: string, path: string, body?: unknown) =>
+  fetch(daemon.url + path, {
+    method,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${daemon.token}` },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  });

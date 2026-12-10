@@ -1,21 +1,12 @@
-import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { sessionTable, shortAge, shortCount, shortPath } from '../src/cli/format.ts';
 import { endpointPath } from '../src/paths.ts';
+import { fleet } from './support/cli.ts';
 import { hook, post, temporaryDirectory, testDaemon } from './support/daemon.ts';
 import { session, usage } from './support/sessions.ts';
 
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
-
-/** Runs the built command: `npm run check` builds before it tests. */
-const fleet = (home: string, ...args: string[]) =>
-  new Promise<{ code: number; out: string; err: string }>((resolve) => {
-    const env = { ...process.env, AGENT_FLEET_HOME: home };
-    execFile('dist/cli/main.js', args, { env }, (error, out, err) =>
-      resolve({ code: Number(error?.code ?? 0), out, err }),
-    );
-  });
 
 test('fleet --version prints the package version', async () => {
   expect((await fleet(temporaryDirectory(), '--version')).out.trim()).toBe(manifest.version);

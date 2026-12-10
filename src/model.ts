@@ -14,6 +14,10 @@ export interface Session {
   /** The subagent that waits; null when it is the session's own conversation. */
   waitingAgentId: string | null;
   cwd: string | null;
+  /** Where it was first seen. */
+  startCwd: string | null;
+  /** The path of the workspace it belongs to; null until that is found out. */
+  workspace: string | null;
   branch: string | null;
   transcriptPath: string | null;
   model: string | null;
@@ -64,4 +68,45 @@ export interface TranscriptPosition {
   offset: number;
   /** The parser's version; a newer parser reads the file again. */
   parser: number;
+}
+
+/** A directory sessions run in: a git work tree, or a plain directory. */
+export interface Workspace {
+  /** The work tree's top level, or the directory itself. */
+  path: string;
+  /** What names the repository, the same for all its clones and work trees; a plain directory's path. */
+  key: string;
+  git: boolean;
+  /** The top level of the main work tree. */
+  root: string;
+  remote: string | null;
+  branch: string | null;
+  /** Whether it is a work tree beside the main one. */
+  worktree: boolean;
+}
+
+export interface FiledWorkspace extends Workspace {
+  projectId: number | null;
+}
+
+/** What the user can set. */
+export const settableStatuses = ['pending', 'planned', 'parked', 'complete'] as const;
+export type SettableStatus = (typeof settableStatuses)[number];
+
+export interface Project {
+  id: number;
+  name: string;
+  status: SettableStatus;
+  notes: string;
+  createdAt: number;
+  /** The keys of its repositories and directories. */
+  repos: string[];
+}
+
+/** Workspaces of one repository that no project has yet. */
+export interface InboxItem {
+  key: string;
+  paths: string[];
+  sessions: number;
+  lastActivityAt: number;
 }

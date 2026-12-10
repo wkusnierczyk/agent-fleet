@@ -5,6 +5,7 @@ import { type HookEvent, readHookEvent } from '../providers/claude/hook-event.ts
 import type { Store } from '../store/store.ts';
 import { version } from '../version.ts';
 import type { WorkQueue } from './queue.ts';
+import { projectRoutes } from './routes/projects.ts';
 import { authorised } from './token.ts';
 
 export interface AppOptions {
@@ -36,6 +37,8 @@ export function createApp({ token, hookToken, store, queue, onHook, now = Date.n
   app.get('/api/health', (c) => c.json({ name: 'agent-fleet', version }));
 
   app.get('/api/sessions', (c) => c.json(store.sessions({ ended: c.req.query('ended') === '1' })));
+
+  app.route('/api', projectRoutes(store, now));
 
   // An empty object is a hook reply that changes nothing.
   app.post('/hooks/claude', bodyLimit({ maxSize: 64 * 1024 * 1024 }), async (c) => {

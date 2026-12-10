@@ -29,17 +29,23 @@ export class Correlator {
     this.#exists = exists;
   }
 
+  /** Called with each session a signal was about. */
+  onSession: (session: Session) => void = () => {};
+
   /** Takes a signal and returns the session as it is now. */
   signal(signal: Signal): Session {
     const known = this.#store.session(signal.sessionId);
     if (!known) {
       const session = createSession(signal);
       this.#store.insertSession(session);
+      this.onSession(session);
       return session;
     }
     const patch = applySignal(known, signal);
     this.#store.updateSession(patch);
-    return { ...known, ...patch };
+    const session = { ...known, ...patch };
+    this.onSession(session);
+    return session;
   }
 
   /**

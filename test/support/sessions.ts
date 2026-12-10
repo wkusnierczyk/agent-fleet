@@ -8,6 +8,8 @@ export const session = (over: Partial<Session> = {}): Session => ({
   waitingFor: null,
   waitingAgentId: null,
   cwd: '/work/app',
+  startCwd: '/work/app',
+  workspace: null,
   branch: 'main',
   transcriptPath: null,
   model: 'claude-opus-5-5',
