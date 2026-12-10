@@ -144,7 +144,7 @@ describe('the board', () => {
 describe('the page', () => {
   const answers = () => ({
     '/board': [card({ hint: { status: 'parked', reason: 'quiet' } })],
-    '/sessions': [summary({ state: 'working' })],
+    '/sessions?ended=1': [summary({ state: 'working' })],
     '/limits': [{ provider: 'claude', source: null, readAt: null, windows: [] }],
     '/burn': { minutes: 30, input: 0, output: 1500, cacheRead: 0, cacheWrite: 0 },
   });
@@ -154,7 +154,7 @@ describe('the page', () => {
     render(<App />);
     await screen.findByText(/Nothing needs you/);
     expect(await screen.findByText('Live')).toBeDefined();
-    daemon.answers['/sessions'] = [summary({ state: 'waiting', waitingFor: 'question' })];
+    daemon.answers['/sessions?ended=1'] = [summary({ state: 'waiting', waitingFor: 'question' })];
     await daemon.say('sessions');
     expect(await screen.findByText('Has a question', {}, { timeout: 3000 })).toBeDefined();
   });

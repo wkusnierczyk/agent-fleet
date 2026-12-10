@@ -380,6 +380,177 @@ main {
   border-top: 1px solid var(--line);
 }
 
+/* a project */
+
+.project,
+.inbox {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+h1 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+h3 {
+  font-size: 1rem;
+}
+
+.project > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 1rem;
+}
+
+.project .status {
+  color: var(--soft);
+  flex: 1;
+}
+
+.notes {
+  max-width: 44rem;
+  white-space: pre-wrap;
+}
+
+.project > .hint {
+  justify-content: start;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.4rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+  color: var(--soft);
+  text-decoration: none;
+  padding: 0.3rem 0 0.4rem;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+}
+
+.tabs a[aria-current] {
+  color: var(--text);
+  border-color: var(--text);
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+
+th,
+td {
+  text-align: left;
+  vertical-align: baseline;
+  padding: 0.45rem 1.2rem 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+th {
+  font-weight: 500;
+  font-size: 0.87rem;
+  color: var(--soft);
+}
+
+td.wide {
+  white-space: normal;
+  min-width: 18rem;
+  width: 45%;
+}
+
+td.number {
+  font-family: var(--figures);
+  font-size: 0.92em;
+}
+
+.with-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lines li {
+  padding: 0.3rem 0;
+  overflow-wrap: anywhere;
+}
+
+.nothing {
+  padding: 1rem 0;
+}
+
+.more {
+  justify-self: start;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.danger {
+  color: var(--failing);
+  border-color: currentColor;
+}
+
+.settings {
+  display: grid;
+  gap: 1.3rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.settings form:first-child {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.8rem 1.5rem;
+}
+
+.settings label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.87rem;
+  color: var(--soft);
+}
+
+.settings label > * {
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.settings .across {
+  grid-column: 1 / -1;
+}
+
+.inbox li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.2rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.inbox li > div {
+  flex: 1 1 20rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 46rem) {
   .needs li {
     grid-template-columns: auto 1fr auto;
