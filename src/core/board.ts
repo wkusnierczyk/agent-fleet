@@ -54,6 +54,7 @@ function card(
     openIssues: situation.openIssues,
     openPrs: situation.openPrs,
     checks: { passing: checks('passing'), failing: checks('failing'), pending: checks('pending') },
+    resumable: store.parkedSessions(project.id).length,
     workError: repos.find(({ error }) => error)?.error ?? null,
   };
 }

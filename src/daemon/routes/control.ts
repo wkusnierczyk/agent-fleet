@@ -1,9 +1,10 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { Dispatcher } from '../../control/dispatcher.ts';
+import type { Parking } from '../../control/parking.ts';
 import { operations } from '../../model.ts';
 import type { Store } from '../../store/store.ts';
-import { readBody, refuse } from './body.ts';
+import { idOf, readBody, refuse } from './body.ts';
 
 const request = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('interrupt') }),
@@ -16,7 +17,7 @@ const request = z.discriminatedUnion('operation', [
 ]);
 
 /** What can be done to a session, doing it, and the log of what was done. */
-export function controlRoutes(store: Store, dispatcher: Dispatcher): Hono {
+export function controlRoutes(store: Store, dispatcher: Dispatcher, parking: Parking): Hono {
   const app = new Hono();
 
   app.get('/sessions/:session/control', (c) => {
@@ -33,6 +34,25 @@ export function controlRoutes(store: Store, dispatcher: Dispatcher): Hono {
     if (!action) throw refuse(404, 'no such session');
     return c.json(action);
   });
+
+  const project = (c: Context) => {
+    const found = store.project(idOf(c));
+    if (!found) throw refuse(404, 'no such project');
+    return found.id;
+  };
+
+  app.post('/projects/:id/park', async (c) => {
+    const id = project(c);
+    await readBody(
+      c,
+      z.strictObject({ confirmed: z.literal(true, 'parking a project needs a confirmation') }),
+    );
+    return c.json(await parking.park(id));
+  });
+
+  app.get('/projects/:id/parked', (c) => c.json(store.parkedSessions(project(c))));
+
+  app.post('/projects/:id/resume', async (c) => c.json(await parking.resume(project(c))));
 
   app.get('/actions', (c) => {
     const { session, project } = c.req.query();

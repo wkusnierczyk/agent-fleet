@@ -9,6 +9,7 @@ import type {
   Finding,
   InboxItem,
   LimitWindow,
+  ParkedSession,
   Project,
   RepoStatus,
   RepoWork,
@@ -598,5 +599,56 @@ export class Store {
           WHERE ${scope ? within(scope) : 'TRUE'} ORDER BY a.id DESC LIMIT 500`,
       )
       .all({ ...scope });
+  }
+
+  /** Marks a project as parked, and remembers its status from before. */
+  markParked(projectId: number): void {
+    this.#changed('projects');
+    this.db
+      .prepare(
+        "UPDATE projects SET parked_from = status, status = 'parked' WHERE id = ? AND status <> 'parked'",
+      )
+      .run(projectId);
+  }
+
+  /** Gives a parked project the status it had before. */
+  unmarkParked(projectId: number): void {
+    this.#changed('projects');
+    this.db
+      .prepare(
+        "UPDATE projects SET status = coalesce(parked_from, 'planned'), parked_from = NULL WHERE id = ? AND status = 'parked'",
+      )
+      .run(projectId);
+  }
+
+  parkSession(sessionId: string, projectId: number, parkedAt: number): void {
+    this.#changed('projects');
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO parked_sessions (session_id, project_id, directory, parked_at)
+         SELECT id, ?, coalesce(start_cwd, cwd), ? FROM sessions WHERE id = ?`,
+      )
+      .run(projectId, parkedAt, sessionId);
+  }
+
+  /** The sessions parked with a project that do not run again yet. */
+  parkedSessions(projectId: number): ParkedSession[] {
+    return this.db
+      .prepare<[number], ParkedSession>(
+        `SELECT p.session_id AS sessionId, p.directory, p.parked_at AS parkedAt
+           FROM parked_sessions p JOIN sessions s ON s.id = p.session_id
+          WHERE p.project_id = ? AND s.state = 'ended' ORDER BY s.last_activity_at DESC`,
+      )
+      .all(projectId);
+  }
+
+  /** Forgets that sessions were parked once they run again. */
+  forgetResumed(): void {
+    const { changes } = this.db
+      .prepare(
+        "DELETE FROM parked_sessions WHERE session_id IN (SELECT id FROM sessions WHERE state <> 'ended')",
+      )
+      .run();
+    if (changes > 0) this.#changed('projects');
   }
 }

@@ -7,6 +7,7 @@ import { Dispatcher } from '../control/dispatcher.ts';
 import { HookReplies } from '../control/hook-replies.ts';
 import { ITerm2 } from '../control/iterm2.ts';
 import { KeyDriver } from '../control/keys.ts';
+import { Parking } from '../control/parking.ts';
 import { ProcessTable } from '../control/process-table.ts';
 import { type Run, run } from '../control/run.ts';
 import { StopDriver } from '../control/stop.ts';
@@ -149,6 +150,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       signal: new StopDriver({ run: commands }),
     },
   });
+  const parking = new Parking({ store, dispatcher, run: commands });
   const onHook = options.process ?? takeHook;
   const app = createApp({
     token,
@@ -156,6 +158,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     store,
     limits,
     dispatcher,
+    parking,
     changes,
     queue,
     onHook,
@@ -199,6 +202,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     processes?.poll();
     correlator.sweep(Date.now());
     replies.sweep(Date.now());
+    store.forgetResumed();
   };
   queue.add(poll);
   const poller = setInterval(() => queue.add(poll), pollEveryMs);

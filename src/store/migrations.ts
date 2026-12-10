@@ -215,4 +215,15 @@ export const migrations: readonly string[] = [
   ) STRICT;
   CREATE INDEX actions_by_session ON actions (session_id, requested_at);
   `,
+  // What parking a project stopped, and the status to give it back when it is resumed.
+  `
+  ALTER TABLE projects ADD COLUMN parked_from TEXT;
+
+  CREATE TABLE parked_sessions (
+    session_id TEXT PRIMARY KEY REFERENCES sessions (id) ON DELETE CASCADE,
+    project_id INTEGER NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+    directory  TEXT,
+    parked_at  INTEGER NOT NULL
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];
