@@ -2,7 +2,13 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Argument, Command, Option } from 'commander';
 import { findWorkspace } from '../core/workspaces.ts';
-import { type InboxItem, type Project, type SettableStatus, settableStatuses } from '../model.ts';
+import {
+  type InboxItem,
+  type Project,
+  type ProjectWork,
+  type SettableStatus,
+  settableStatuses,
+} from '../model.ts';
 import { fleetHome } from '../paths.ts';
 import { CliError, Client } from './client.ts';
 import { shortAge, shortPath, table } from './format.ts';
@@ -23,6 +29,14 @@ async function keyOf(target: string): Promise<string> {
   if (isDirectory) return (await findWorkspace(path)).key;
   if (/^[^/\s]+(?:\/[^/\s]+)+$/.test(target) && !target.startsWith('.')) return target.toLowerCase();
   throw new CliError(`${target} is neither a directory nor a repository such as github.com/owner/name.`);
+}
+
+interface SetOptions {
+  status?: SettableStatus;
+  name?: string;
+  notes?: string;
+  issueLabel?: string;
+  issueMilestone?: string;
 }
 
 /** `fleet projects`: what there is, and which repositories belong to it. */
@@ -104,11 +118,48 @@ export function projectsCommand(): Command {
     .addOption(new Option('--status <status>', 'its status').choices(settableStatuses))
     .option('--name <name>', 'a new name')
     .option('--notes <text>', 'its notes')
-    .action(async (name: string, change: { status?: SettableStatus; name?: string; notes?: string }) => {
+    .option('--issue-label <label>', 'count only issues with this label; "" for all')
+    .option('--issue-milestone <title>', 'count only issues of this milestone; "" for all')
+    .action(async (name: string, options: SetOptions) => {
+      const change = Object.fromEntries(
+        Object.entries(options).map(([key, value]) => [
+          key,
+          key.startsWith('issue') && value === '' ? null : value,
+        ]),
+      );
       const client = connect();
       const { id } = await byName(client, name);
       const project = await client.send<Project>('PATCH', `/api/projects/${id}`, change);
       console.log(`${project.name}: ${project.status}`);
+    });
+
+  command
+    .command('work <name>')
+    .description('list a project’s open issues and pull requests')
+    .action(async (name: string) => {
+      const client = connect();
+      const { id } = await byName(client, name);
+      const { items, repos } = await client.get<ProjectWork>(`/api/projects/${id}/work`);
+      for (const { repo, error, checkedAt } of repos) {
+        if (error)
+          console.log(
+            `${repo}: ${error}${checkedAt ? `; last read ${shortAge(Date.now() - checkedAt)} ago` : ''}`,
+          );
+      }
+      if (items.length === 0) return console.log('No open issues or pull requests known.');
+      console.log(
+        table(
+          ['', 'STATE', 'SESSIONS', 'TITLE'],
+          items.map((item) => [
+            `${item.kind === 'pr' ? 'PR' : 'issue'} #${item.number}`,
+            [item.draft && 'draft', item.checks, item.review?.replaceAll('_', ' ')]
+              .filter(Boolean)
+              .join(', ') || '-',
+            item.sessions.map((session) => session.slice(0, 8)).join(' ') || '-',
+            item.title,
+          ]),
+        ),
+      );
     });
 
   command

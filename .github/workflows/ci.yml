@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A cancelled run would leave a release branch's commit marked as failed.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Only a release branch may go to main; an issue's branch goes to a dev-* branch.

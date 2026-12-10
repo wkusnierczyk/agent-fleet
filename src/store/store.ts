@@ -6,6 +6,8 @@ import type {
   InboxItem,
   LimitWindow,
   Project,
+  RepoStatus,
+  RepoWork,
   Session,
   SessionEvent,
   SessionPatch,
@@ -16,6 +18,7 @@ import type {
   UsageGroup,
   UsageSample,
   UsageSum,
+  WorkItem,
   Workspace,
 } from '../model.ts';
 import { migrations } from './migrations.ts';
@@ -43,6 +46,15 @@ const sessionColumns = {
 const columnEntries = Object.entries(sessionColumns) as [keyof typeof sessionColumns, string][];
 const selectSession = ['s.id', ...columnEntries.map(([key, column]) => `s.${column} AS ${key}`)].join(', ');
 
+const projectColumns = {
+  name: 'name',
+  status: 'status',
+  notes: 'notes',
+  issueLabel: 'issue_label',
+  issueMilestone: 'issue_milestone',
+} as const;
+export type ProjectChange = Partial<Pick<Project, keyof typeof projectColumns>>;
+
 /** The SQL for what each group sums by. */
 const usageKeys: Record<UsageGroup, string> = {
   project: 'w.project_id',
@@ -58,12 +70,12 @@ export class Store {
   readonly db: Database.Database;
 
   /** Told which kind of record each write changed. */
-  readonly #changed: (kind: 'sessions' | 'projects' | 'usage' | 'limits') => void;
+  readonly #changed: (kind: 'sessions' | 'projects' | 'usage' | 'limits' | 'work') => void;
 
   /** Opens `path` (`:memory:` in tests) and brings its schema up to date. */
   constructor(
     path: string,
-    changed: (kind: 'sessions' | 'projects' | 'usage' | 'limits') => void = () => {},
+    changed: (kind: 'sessions' | 'projects' | 'usage' | 'limits' | 'work') => void = () => {},
   ) {
     this.#changed = changed;
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -269,7 +281,8 @@ export class Store {
       .all();
     return this.db
       .prepare<[], Omit<Project, 'repos'>>(
-        'SELECT id, name, status, notes, created_at AS createdAt FROM projects ORDER BY name',
+        `SELECT id, name, status, notes, created_at AS createdAt, issue_label AS issueLabel,
+                issue_milestone AS issueMilestone FROM projects ORDER BY name`,
       )
       .all()
       .map((project) => ({
@@ -292,14 +305,14 @@ export class Store {
     return Number(lastInsertRowid);
   }
 
-  updateProject(id: number, change: { name?: string; status?: SettableStatus; notes?: string }): void {
+  updateProject(id: number, change: ProjectChange): void {
     this.#changed('projects');
-    this.db
-      .prepare(
-        `UPDATE projects SET name = coalesce(@name, name), status = coalesce(@status, status),
-           notes = coalesce(@notes, notes) WHERE id = @id`,
-      )
-      .run({ id, name: null, status: null, notes: null, ...change });
+    const columns = Object.entries(projectColumns).filter(
+      ([key]) => change[key as keyof ProjectChange] !== undefined,
+    );
+    if (columns.length === 0) return;
+    const set = columns.map(([key, column]) => `${column} = @${key}`).join(', ');
+    this.db.prepare(`UPDATE projects SET ${set} WHERE id = @id`).run({ ...change, id });
   }
 
   /** Deletes a project. Its workspaces go back to the inbox; their sessions and usage stay. */
@@ -378,5 +391,76 @@ export class Store {
 
   pruneLimitReadings(before: number): void {
     this.db.prepare('DELETE FROM limit_readings WHERE at < ?').run(before);
+  }
+
+  /** The repositories that belong to a project, by key. */
+  filedRepos(): string[] {
+    return this.db
+      .prepare<[], string>('SELECT key FROM project_repos ORDER BY key')
+      .pluck()
+      .all() as string[];
+  }
+
+  trackedRepos(): RepoStatus[] {
+    return this.db
+      .prepare<[], RepoStatus>(
+        `SELECT repo, checked_at AS checkedAt, error, open_issues AS openIssues, open_prs AS openPrs,
+                closed_issues AS closedIssues, merged_prs AS mergedPrs FROM tracked_repos ORDER BY repo`,
+      )
+      .all();
+  }
+
+  /** Replaces what is known of a repository's work. */
+  saveWork(repo: string, work: RepoWork, at: number): void {
+    this.#changed('work');
+    const { items, ...counts } = work;
+    this.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO tracked_repos (repo, checked_at, error, open_issues, open_prs, closed_issues, merged_prs)
+           VALUES (@repo, @at, NULL, @openIssues, @openPrs, @closedIssues, @mergedPrs)
+           ON CONFLICT (repo) DO UPDATE SET checked_at = @at, error = NULL, open_issues = @openIssues,
+             open_prs = @openPrs, closed_issues = @closedIssues, merged_prs = @mergedPrs`,
+        )
+        .run({ repo, at, ...counts });
+      this.db.prepare('DELETE FROM work_items WHERE repo = ?').run(repo);
+      const insert = this.db.prepare(
+        `INSERT INTO work_items (repo, kind, number, title, url, updated_at, labels, milestone, draft, branch, checks, review)
+         VALUES (@repo, @kind, @number, @title, @url, @updatedAt, @labels, @milestone, @draft, @branch, @checks, @review)`,
+      );
+      for (const item of items)
+        insert.run({ ...item, labels: JSON.stringify(item.labels), draft: Number(item.draft) });
+    });
+  }
+
+  /** Notes an attempt that brought nothing new: the work is as it was, or could not be had. */
+  noteWork(repo: string, at: number, error: string | null): void {
+    const known = this.trackedRepos().find((tracked) => tracked.repo === repo);
+    if (!known || known.error !== error) this.#changed('work');
+    if (error === null) {
+      this.db.prepare('UPDATE tracked_repos SET checked_at = ?, error = NULL WHERE repo = ?').run(at, repo);
+    } else {
+      this.db
+        .prepare(
+          `INSERT INTO tracked_repos (repo, checked_at, error) VALUES (?, 0, ?)
+           ON CONFLICT (repo) DO UPDATE SET error = excluded.error`,
+        )
+        .run(repo, error);
+    }
+  }
+
+  forgetWork(repo: string): void {
+    this.#changed('work');
+    this.db.prepare('DELETE FROM tracked_repos WHERE repo = ?').run(repo);
+  }
+
+  workItems(repos: string[]): WorkItem[] {
+    return this.db
+      .prepare<[string], Omit<WorkItem, 'labels' | 'draft'> & { labels: string; draft: number }>(
+        `SELECT repo, kind, number, title, url, updated_at AS updatedAt, labels, milestone, draft, branch, checks, review
+           FROM work_items WHERE repo IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC, number DESC`,
+      )
+      .all(JSON.stringify(repos))
+      .map((row) => ({ ...row, labels: JSON.parse(row.labels) as string[], draft: row.draft === 1 }));
   }
 }

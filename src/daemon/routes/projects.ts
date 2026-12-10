@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { projectWork } from '../../core/work.ts';
 import { settableStatuses } from '../../model.ts';
-import type { Store } from '../../store/store.ts';
+import type { ProjectChange, Store } from '../../store/store.ts';
 import { idOf, readBody, refuse } from './body.ts';
 
 const name = z.string().trim().min(1).max(100);
@@ -10,6 +11,8 @@ const fields = {
   name: name.optional(),
   status: z.enum(settableStatuses).optional(),
   notes: z.string().max(10_000).optional(),
+  issueLabel: z.string().trim().min(1).max(200).nullable().optional(),
+  issueMilestone: z.string().trim().min(1).max(200).nullable().optional(),
 };
 const newProject = z.strictObject({ ...fields, name, repos: z.array(key).optional() });
 const projectChange = z.strictObject(fields);
@@ -32,10 +35,11 @@ export function projectRoutes(store: Store, now: () => number): Hono {
   app.get('/projects', (c) => c.json(store.projects()));
 
   app.post('/projects', async (c) => {
-    const { repos = [], name, status = 'pending', notes = '' } = await readBody(c, newProject);
+    const { repos = [], name, status = 'pending', notes = '', ...filter } = await readBody(c, newProject);
     unused(name);
     const id = store.transaction(() => {
       const id = store.addProject({ name, status, notes, createdAt: now() });
+      store.updateProject(id, filter as ProjectChange);
       for (const repo of repos) store.fileRepo(repo, id);
       return id;
     });
@@ -44,13 +48,9 @@ export function projectRoutes(store: Store, now: () => number): Hono {
 
   app.patch('/projects/:id', async (c) => {
     const { id } = existing(idOf(c));
-    const { name, status, notes } = await readBody(c, projectChange);
-    unused(name, id);
-    store.updateProject(id, {
-      ...(name !== undefined && { name }),
-      ...(status !== undefined && { status }),
-      ...(notes !== undefined && { notes }),
-    });
+    const change = await readBody(c, projectChange);
+    unused(change.name, id);
+    store.updateProject(id, change as ProjectChange);
     return c.json(store.project(id));
   });
 
@@ -58,6 +58,8 @@ export function projectRoutes(store: Store, now: () => number): Hono {
     store.removeProject(existing(idOf(c)).id);
     return c.body(null, 204);
   });
+
+  app.get('/projects/:id/work', (c) => c.json(projectWork(store, existing(idOf(c)))));
 
   app.get('/workspaces', (c) => c.json(store.workspaces()));
 

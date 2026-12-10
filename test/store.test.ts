@@ -34,7 +34,23 @@ const allowed: Record<string, string[]> = {
     'start_cwd',
     'workspace',
   ],
-  projects: ['id', 'name', 'status', 'notes', 'created_at'], // the notes are the user's own, typed in the console
+  projects: ['id', 'name', 'status', 'notes', 'created_at', 'issue_label', 'issue_milestone'], // the notes are the user's own, typed in the console
+  tracked_repos: ['repo', 'checked_at', 'error', 'open_issues', 'open_prs', 'closed_issues', 'merged_prs'],
+  // From the tracker, not from a transcript.
+  work_items: [
+    'repo',
+    'kind',
+    'number',
+    'title',
+    'url',
+    'updated_at',
+    'labels',
+    'milestone',
+    'draft',
+    'branch',
+    'checks',
+    'review',
+  ],
   project_repos: ['key', 'project_id'],
   workspaces: ['path', 'key', 'git', 'root', 'remote', 'branch', 'worktree', 'project_id'],
   session_events: ['id', 'session_id', 'at', 'name', 'detail'],

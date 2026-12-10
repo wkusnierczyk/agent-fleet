@@ -128,4 +128,35 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (provider, window, at)
   ) STRICT, WITHOUT ROWID;
   `,
+  // Open issues and pull requests, as the tracker last gave them.
+  `
+  ALTER TABLE projects ADD COLUMN issue_label TEXT;
+  ALTER TABLE projects ADD COLUMN issue_milestone TEXT;
+
+  CREATE TABLE tracked_repos (
+    repo          TEXT PRIMARY KEY,
+    checked_at    INTEGER NOT NULL,
+    error         TEXT,
+    open_issues   INTEGER NOT NULL DEFAULT 0,
+    open_prs      INTEGER NOT NULL DEFAULT 0,
+    closed_issues INTEGER NOT NULL DEFAULT 0,
+    merged_prs    INTEGER NOT NULL DEFAULT 0
+  ) STRICT, WITHOUT ROWID;
+
+  CREATE TABLE work_items (
+    repo       TEXT NOT NULL REFERENCES tracked_repos (repo) ON DELETE CASCADE,
+    kind       TEXT NOT NULL CHECK (kind IN ('issue', 'pr')),
+    number     INTEGER NOT NULL,
+    title      TEXT NOT NULL,
+    url        TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    labels     TEXT NOT NULL,
+    milestone  TEXT,
+    draft      INTEGER NOT NULL CHECK (draft IN (0, 1)),
+    branch     TEXT,
+    checks     TEXT,
+    review     TEXT,
+    PRIMARY KEY (repo, kind, number)
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];
