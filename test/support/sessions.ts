@@ -32,5 +32,6 @@ export const usage = (over: Partial<UsageSample> = {}): UsageSample => ({
   output: 2,
   cacheRead: 3,
   cacheWrite: 4,
+  cost: null,
   ...over,
 });

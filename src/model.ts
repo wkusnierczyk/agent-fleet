@@ -55,6 +55,8 @@ export interface UsageSample extends TokenCounts {
   model: string | null;
   /** The subagent that made the request; null for the session itself. */
   agentId: string | null;
+  /** What the request would cost at the API's prices, in US dollars; null when nobody said. */
+  cost: number | null;
 }
 
 export interface SessionSummary extends Session {

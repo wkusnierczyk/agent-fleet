@@ -47,8 +47,10 @@ export interface HooksTarget {
   claudeDir: string;
   /** Where the daemon listens. */
   url: string;
-  /** Good for sending hook events and nothing else. */
+  /** Good for sending hook events and telemetry, and nothing else. */
   hookToken: string;
+  /** Whether Claude Code is to send its telemetry too. Left out, it stays as it is. */
+  telemetry?: boolean | undefined;
 }
 
 type Json = Record<string, unknown>;
@@ -94,6 +96,25 @@ function groups(target: HooksTarget): Record<string, Group> {
   ]);
 }
 
+/**
+ * Claude Code's documented telemetry, its events only, sent to the daemon. Metrics would repeat the
+ * same counts as sums. Prompts and replies are logged only with further settings, which are not made.
+ */
+const telemetryEnv = ({ url, hookToken }: HooksTarget): Record<string, string> => ({
+  CLAUDE_CODE_ENABLE_TELEMETRY: '1',
+  OTEL_LOGS_EXPORTER: 'otlp',
+  OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/json',
+  OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${url}/otlp/v1/logs`,
+  OTEL_EXPORTER_OTLP_LOGS_HEADERS: `Authorization=Bearer ${hookToken}`,
+});
+
+const telemetryKeys = Object.keys(telemetryEnv({ home: '', claudeDir: '', url: '', hookToken: '' }));
+
+const sendsTelemetry = (env: unknown): boolean =>
+  /^http:\/\/127\.0\.0\.1:\d+\/otlp\/v1\/logs$/.test(
+    String((env as Json | undefined)?.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT),
+  );
+
 /** Whether a hook is the console's, whichever port or directory it was installed with. */
 function isOurs(hook: Json): boolean {
   if (hook.type === 'http') {
@@ -125,8 +146,9 @@ export function withoutHooks(settings: Json): Json {
       }
       if (Object.keys(kept).length > 0 || Object.keys(hooks as Json).length === 0) result.hooks = kept;
     } else if (key === 'env' && tokenVariable in (env as Json)) {
-      const { [tokenVariable]: _, ...others } = env as Json;
-      if (Object.keys(others).length > 0) result.env = others;
+      const ours = [tokenVariable, ...(sendsTelemetry(env) ? telemetryKeys : [])];
+      const others = Object.entries(env as Json).filter(([name]) => !ours.includes(name));
+      if (others.length > 0) result.env = Object.fromEntries(others);
     } else {
       result[key] = key === 'env' ? env : rest[key];
     }
@@ -142,7 +164,17 @@ export function withHooks(settings: Json, target: HooksTarget): Json {
     hooks[event] = [...((hooks[event] as unknown[]) ?? []), group];
   }
   result.hooks = hooks;
-  result.env = { ...(result.env as Json | undefined), [tokenVariable]: target.hookToken };
+  const env: Json = { ...(result.env as Json | undefined), [tokenVariable]: target.hookToken };
+  if (target.telemetry ?? sendsTelemetry(settings.env)) {
+    const taken = Object.keys(env).filter((name) => name.startsWith('OTEL_') || telemetryKeys.includes(name));
+    if (taken.length > 0) {
+      throw new Error(
+        `The settings already send telemetry elsewhere (${taken.join(', ')}); nothing was changed.`,
+      );
+    }
+    Object.assign(env, telemetryEnv(target));
+  }
+  result.env = env;
   return result;
 }
 
@@ -214,13 +246,14 @@ function write({ path, text, settings }: SettingsFile, after: Json, home: string
 
 export function installHooks(target: HooksTarget, { dryRun = false } = {}): Change {
   const file = readSettings(target.claudeDir);
+  const after = withHooks(file.settings, target);
   if (!dryRun) {
     mkdirSync(join(target.home, 'hooks'), { recursive: true, mode: 0o700 });
     writeFileSync(headersPath(target.home), `Authorization: Bearer ${target.hookToken}\n`, { mode: 0o600 });
     writeFileSync(scriptPath(target.home), script(target), { mode: 0o700 });
     chmodSync(scriptPath(target.home), 0o700);
   }
-  return write(file, withHooks(file.settings, target), target.home, dryRun);
+  return write(file, after, target.home, dryRun);
 }
 
 /** Takes the hooks out of the settings. The script stays: a running session may still call it. */

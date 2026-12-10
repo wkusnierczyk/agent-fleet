@@ -114,4 +114,8 @@ export const migrations: readonly string[] = [
   ALTER TABLE usage_samples ADD COLUMN workspace TEXT REFERENCES workspaces (path);
   CREATE INDEX usage_samples_by_workspace ON usage_samples (workspace, at);
   `,
+  // What a request would cost at the API's prices. Only telemetry says it.
+  `
+  ALTER TABLE usage_samples ADD COLUMN cost REAL;
+  `,
 ];

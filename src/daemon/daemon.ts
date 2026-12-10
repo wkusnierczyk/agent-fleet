@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Correlator } from '../core/correlator.ts';
 import { WorkspaceTracker } from '../core/workspaces.ts';
+import type { UsageSample } from '../model.ts';
 import { databasePath, endpointPath, hookTokenPath, tokenPath } from '../paths.ts';
 import type { HookEvent } from '../providers/claude/hook-event.ts';
 import { ProcessFiles } from '../providers/claude/process-files.ts';
@@ -81,7 +82,16 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       const { sessionId, at, name, detail } = event;
       store.addEvent({ sessionId, at, name, detail });
     });
-  const app = createApp({ token, hookToken, store, changes, queue, onHook: options.process ?? takeHook });
+  const takeUsage = (samples: UsageSample[]) =>
+    store.transaction(() => {
+      for (const sample of samples) {
+        // Telemetry can be the first to tell of a session.
+        correlator.signal({ kind: 'note', provider: 'claude', sessionId: sample.sessionId, at: sample.at });
+        store.recordUsage(sample);
+      }
+    });
+  const onHook = options.process ?? takeHook;
+  const app = createApp({ token, hookToken, store, changes, queue, onHook, onUsage: takeUsage });
 
   const server = serve({ fetch: app.fetch, port, hostname: host });
   try {
