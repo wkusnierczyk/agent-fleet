@@ -17,12 +17,20 @@ export const silentSessionMs = 12 * 60 * 60 * 1000;
 
 const keepEventsMs = 30 * 24 * 60 * 60 * 1000;
 
+/** Where a source takes what it finds. */
+export interface SignalSink {
+  signal(signal: Signal): Session;
+  /** Lowered by a source that lists the running sessions, so that one it does not list is soon seen to be over. */
+  silentMs: number;
+}
+
 /** Joins the signals about each session, from every source, on its id. */
-export class Correlator {
+export class Correlator implements SignalSink {
   readonly #store: Store;
   readonly #exists: (pid: number) => boolean;
-  /** Lowered where a source lists the running sessions, so that one it does not list is soon seen to be over. */
+  /** For sessions of no account; those of an account have its own. */
   silentMs = silentSessionMs;
+  readonly #silentMs = new Map<number, number>();
 
   constructor(store: Store, exists: (pid: number) => boolean = processExists) {
     this.#store = store;
@@ -34,6 +42,20 @@ export class Correlator {
 
   /** Called with each session a signal was about. */
   onSession: (session: Session) => void = () => {};
+
+  /** The same for what is found in an account's directory: it belongs to that account. */
+  forAccount(account: number): SignalSink {
+    const silence = this.#silentMs;
+    return {
+      signal: (signal) => this.signal({ ...signal, account }),
+      get silentMs() {
+        return silence.get(account) ?? silentSessionMs;
+      },
+      set silentMs(ms) {
+        silence.set(account, ms);
+      },
+    };
+  }
 
   /** Takes a signal and returns the session as it is now. */
   signal(signal: Signal): Session {
@@ -56,8 +78,9 @@ export class Correlator {
    * and nothing was heard for `silentMs`.
    */
   sweep(now: number): void {
-    for (const { id, pid, lastActivityAt } of this.#store.sessions()) {
-      const gone = pid === null ? now - lastActivityAt > this.silentMs : !this.#exists(pid);
+    for (const { id, pid, lastActivityAt, account } of this.#store.sessions()) {
+      const silentMs = account === null ? this.silentMs : (this.#silentMs.get(account) ?? silentSessionMs);
+      const gone = pid === null ? now - lastActivityAt > silentMs : !this.#exists(pid);
       if (!gone || this.isRunning(id)) continue;
       const at = pid === null ? lastActivityAt : now;
       this.#store.updateSession({

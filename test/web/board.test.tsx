@@ -45,7 +45,7 @@ describe('what needs the user', () => {
 
 describe('the limits', () => {
   const status = (over: Partial<LimitStatus['windows'][number]> = {}): LimitStatus => ({
-    ...{ provider: 'claude', source: 'status line', readAt: now },
+    ...{ account: { id: 1, name: 'claude' }, provider: 'claude', source: 'status line', readAt: now },
     windows: [
       {
         name: 'five_hour',
@@ -74,7 +74,9 @@ describe('the limits', () => {
   });
 
   test('say so when they are unknown, and show no gauge', () => {
-    show([{ provider: 'claude', source: null, readAt: null, windows: [] }]);
+    show([
+      { account: { id: 1, name: 'claude' }, provider: 'claude', source: null, readAt: null, windows: [] },
+    ]);
     expect(screen.getByText(/Limits unknown/)).toBeDefined();
     expect(screen.queryByRole('meter')).toBeNull();
   });
@@ -145,7 +147,9 @@ describe('the page', () => {
   const answers = () => ({
     '/board': [card({ hint: { status: 'parked', reason: 'quiet' } })],
     '/sessions?ended=1': [summary({ state: 'working' })],
-    '/limits': [{ provider: 'claude', source: null, readAt: null, windows: [] }],
+    '/limits': [
+      { account: { id: 1, name: 'claude' }, provider: 'claude', source: null, readAt: null, windows: [] },
+    ],
     '/burn': { minutes: 30, input: 0, output: 1500, cacheRead: 0, cacheWrite: 0 },
   });
 

@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { Options, PermissionResult, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverResult } from '../../control/dispatcher.ts';
-import type { Correlator } from '../../core/correlator.ts';
+import type { SignalSink } from '../../core/correlator.ts';
 import type { ManagedDriver } from '../../core/provider.ts';
 import type { Signal } from '../../core/session-state.ts';
 import type { LaunchRequest, ManagedStatus, Operation, PendingQuestion, Session } from '../../model.ts';
@@ -105,7 +105,7 @@ function optionsOf(input: Record<string, unknown>): PendingQuestion['choices'] {
 }
 
 export interface ManagedOptions {
-  correlator: Correlator;
+  correlator: SignalSink;
   log?: (message: string) => void;
   claudeDir?: string | undefined;
   start?: StartQuery;
@@ -119,7 +119,7 @@ export interface ManagedOptions {
  * memory for the console's pages, and never stored.
  */
 export class ManagedSessions implements ManagedDriver {
-  readonly #correlator: Correlator;
+  readonly #correlator: SignalSink;
   readonly #log: (message: string) => void;
   readonly #claudeDir: string | undefined;
   readonly #start: StartQuery | undefined;

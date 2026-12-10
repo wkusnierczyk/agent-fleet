@@ -9,6 +9,8 @@ export interface Session {
   /** The provider's own session id; a Claude Code transcript's file name. */
   id: string;
   provider: string;
+  /** The account it runs on; null until that is known. */
+  account: number | null;
   state: SessionState;
   /** When the state last changed. */
   stateAt: number;
@@ -135,7 +137,7 @@ export interface InboxItem {
 }
 
 /** What usage can be summed by. `day` is the local calendar day, as `2026-12-31`. */
-export const usageGroups = ['project', 'session', 'workspace', 'agent', 'model', 'day'] as const;
+export const usageGroups = ['project', 'account', 'session', 'workspace', 'agent', 'model', 'day'] as const;
 export type UsageGroup = (typeof usageGroups)[number];
 
 export interface UsageSum extends TokenCounts {
@@ -153,6 +155,7 @@ export interface UsageFilter {
   to?: number;
   sessionId?: string;
   projectId?: number;
+  accountId?: number;
 }
 
 /** How fast tokens were used lately, per minute. */
@@ -175,6 +178,7 @@ export interface LimitReading {
 }
 
 export interface LimitStatus {
+  account: Pick<Account, 'id' | 'name'>;
   provider: string;
   /** Who said it; null when nobody did. */
   source: string | null;
@@ -185,7 +189,7 @@ export interface LimitStatus {
     projectedAt: number | null;
     /** When the window began; null when its length is not known. */
     from: number | null;
-    /** What each project used in it. */
+    /** What each project used in it, on this account. */
     usage: UsageSum[];
   })[];
 }
@@ -374,6 +378,8 @@ export interface LaunchRequest {
   permissionMode: LaunchMode;
   /** The id of an ended session to go on with. */
   resume?: string | undefined;
+  /** The account to run it on. Can be left out when only one will do, and is not asked about with `resume`. */
+  account?: number | undefined;
 }
 
 /** What a managed session asks and waits for. */
@@ -401,4 +407,12 @@ export interface ManagedStatus {
 export interface AccountSource {
   provider: string;
   directory: string;
+}
+
+export interface Account extends AccountSource {
+  id: number;
+  name: string;
+  /** The user's own note of the plan it is on. */
+  plan: string | null;
+  createdAt: number;
 }

@@ -142,6 +142,10 @@ describe('the projection', () => {
 });
 
 describe('the status', () => {
+  const account = (store: Store) => {
+    const source = { name: 'mine', provider: 'claude', directory: '/c', plan: null, createdAt: 0 };
+    return { id: store.addAccount(source), ...source };
+  };
   const provider = (source: string, read: () => LimitReading | null): LimitsProvider => ({
     source,
     read: async () => read(),
@@ -149,12 +153,15 @@ describe('the status', () => {
 
   test('is the freshest reading, with the usage of each window', async () => {
     const store = new Store(':memory:');
-    store.insertSession(session());
-    store.recordUsage(usage({ requestId: 'before', at: now - 6 * hour }));
-    store.recordUsage(usage({ requestId: 'within', at: now - hour, output: 70 }));
     const resetsAt = now + hour;
     let used = 10;
-    const limits = new Limits(store, 'claude', [
+    const own = account(store);
+    store.insertSession(session({ account: own.id }));
+    store.insertSession(session({ id: 'other' }));
+    store.recordUsage(usage({ requestId: 'of nobody', sessionId: 'other', at: now - hour }));
+    store.recordUsage(usage({ requestId: 'before', at: now - 6 * hour }));
+    store.recordUsage(usage({ requestId: 'within', at: now - hour, output: 70 }));
+    const limits = new Limits(store, own, [
       provider('old', () => ({ at: now - hour, windows: [{ name: 'five_hour', used: 1, resetsAt }] })),
       provider('new', () => ({ at: now - 10 * minute, windows: [{ name: 'five_hour', used, resetsAt }] })),
       provider('broken', () => {
@@ -167,15 +174,22 @@ describe('the status', () => {
     const status = limits.status(now);
     expect(status).toMatchObject({ provider: 'claude', source: 'new', readAt: now - 10 * minute });
     expect(status.windows[0]).toMatchObject({ from: now - 4 * hour, usage: [{ key: null, output: 70 }] });
-    expect(store.limitReadings('claude', { name: 'five_hour', used, resetsAt }, 0)).toHaveLength(1);
+    expect(store.limitReadings(1, { name: 'five_hour', used, resetsAt }, 0)).toHaveLength(1);
     // After the reset nothing is known until somebody says.
     expect(limits.status(resetsAt).windows).toEqual([]);
   });
 
   test('is unknown when nobody says', async () => {
-    const limits = new Limits(new Store(':memory:'), 'claude', [provider('silent', () => null)]);
+    const store = new Store(':memory:');
+    const limits = new Limits(store, account(store), [provider('silent', () => null)]);
     await limits.poll(now);
-    expect(limits.status(now)).toEqual({ provider: 'claude', source: null, readAt: null, windows: [] });
+    expect(limits.status(now)).toEqual({
+      account: { id: 1, name: 'mine' },
+      provider: 'claude',
+      source: null,
+      readAt: null,
+      windows: [],
+    });
   });
 });
 

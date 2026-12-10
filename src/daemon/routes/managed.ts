@@ -17,6 +17,7 @@ const launch = z.strictObject({
   // There is no default: how much a session may do without asking is for the user to say.
   permissionMode: z.enum(launchModes),
   resume: z.uuid().optional(),
+  account: z.int().optional(),
 });
 
 const answer = z.strictObject({
@@ -25,6 +26,9 @@ const answer = z.strictObject({
   /** The chosen answer to each question, by its text. */
   answers: z.record(z.string(), z.string().max(4000)).optional(),
 });
+
+/** A launch that cannot be done as asked; the message is for the user. */
+export class LaunchError extends Error {}
 
 /** Finds who runs a session, and has new ones run. */
 export interface Launcher {
@@ -47,7 +51,12 @@ export function managedRoutes(store: Store, launcher: Launcher): Hono {
       if (!known) throw refuse(404, 'no such session');
       if (known.state !== 'ended') throw refuse(409, 'the session is still running; stop it first');
     }
-    return c.json({ sessionId: await launcher.launch(request) }, 201);
+    try {
+      return c.json({ sessionId: await launcher.launch(request) }, 201);
+    } catch (error) {
+      if (error instanceof LaunchError) throw refuse(400, error.message);
+      throw error;
+    }
   });
 
   app.get('/sessions/:session/managed', (c) => {

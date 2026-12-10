@@ -8,6 +8,7 @@ import { fleetHome } from '../paths.ts';
 import { allProviders } from '../providers/index.ts';
 import { GitHub } from '../trackers/github.ts';
 import { version } from '../version.ts';
+import { accountsCommand } from './accounts.ts';
 import { Client } from './client.ts';
 import { configCommand } from './config.ts';
 import { controlCommands } from './control.ts';
@@ -101,6 +102,7 @@ export function createProgram(): Command {
   program.addCommand(limitsCommand());
   program.addCommand(configCommand());
   program.addCommand(projectsCommand());
+  program.addCommand(accountsCommand(providers.map(({ name }) => name)));
   for (const provider of providers) {
     for (const command of provider.commands?.({ port: defaultPort }) ?? []) program.addCommand(command);
   }

@@ -1,14 +1,14 @@
 import { type FSWatcher, watch } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import type { Correlator } from '../../core/correlator.ts';
+import type { SignalSink } from '../../core/correlator.ts';
 import { tailLines } from '../../daemon/tail.ts';
 import type { Store } from '../../store/store.ts';
 import { parserVersion, readTranscriptLine, transcriptOwner } from './transcript.ts';
 
 export interface TranscriptWatcherOptions {
   store: Store;
-  correlator: Correlator;
+  correlator: SignalSink;
   /** A Claude config directory's `projects`. */
   root: string;
   log?: (message: string) => void;

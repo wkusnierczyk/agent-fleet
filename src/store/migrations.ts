@@ -229,4 +229,29 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE sessions ADD COLUMN managed INTEGER NOT NULL DEFAULT 0 CHECK (managed IN (0, 1));
   `,
+  // Accounts. Limits are read per account from here on; nobody is to miss the readings from before.
+  `
+  CREATE TABLE accounts (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    provider   TEXT NOT NULL,
+    directory  TEXT NOT NULL,
+    plan       TEXT,
+    created_at INTEGER NOT NULL,
+    UNIQUE (provider, directory)
+  ) STRICT;
+
+  ALTER TABLE sessions ADD COLUMN account INTEGER REFERENCES accounts (id) ON DELETE SET NULL;
+  CREATE INDEX sessions_by_account ON sessions (account);
+
+  DROP TABLE limit_readings;
+  CREATE TABLE limit_readings (
+    account   INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    window    TEXT NOT NULL,
+    at        INTEGER NOT NULL,
+    used      REAL NOT NULL,
+    resets_at INTEGER,
+    PRIMARY KEY (account, window, at)
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];

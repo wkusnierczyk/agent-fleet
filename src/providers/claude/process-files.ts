@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LiveStatus } from '../../control/plan.ts';
-import { type Correlator, processExists } from '../../core/correlator.ts';
+import { processExists, type SignalSink } from '../../core/correlator.ts';
 import type { Signal } from '../../core/session-state.ts';
 
 /** With the running sessions listed, one that is not listed and says nothing for this long is over. */
@@ -55,11 +55,11 @@ function readEntry(path: string): Entry | null {
  */
 export class ProcessFiles {
   readonly #directory: string;
-  readonly #correlator: Correlator;
+  readonly #correlator: SignalSink;
   readonly #exists: (pid: number) => boolean;
   readonly #last = new Map<number, Entry>();
 
-  constructor(directory: string, correlator: Correlator, exists: (pid: number) => boolean = processExists) {
+  constructor(directory: string, correlator: SignalSink, exists: (pid: number) => boolean = processExists) {
     this.#directory = directory;
     this.#correlator = correlator;
     this.#exists = exists;

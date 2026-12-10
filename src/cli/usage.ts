@@ -1,6 +1,7 @@
 import { Command, InvalidArgumentError, Option } from 'commander';
 import { shortCount } from '../format.ts';
 import {
+  type Account,
   type BurnRate,
   type Project,
   type SessionSummary,
@@ -41,6 +42,9 @@ export function usageCommand(): Command {
       if (by === 'project') {
         for (const { id, name } of await client.get<Project[]>('/api/projects')) names.set(id, name);
         names.set(null, '(inbox)');
+      }
+      if (by === 'account') {
+        for (const { id, name } of await client.get<Account[]>('/api/accounts')) names.set(id, name);
       }
       if (by === 'session') {
         for (const { id, cwd } of await client.get<SessionSummary[]>('/api/sessions?ended=1')) {

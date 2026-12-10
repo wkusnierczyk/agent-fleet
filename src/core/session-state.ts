@@ -38,6 +38,7 @@ export interface Signal {
   remoteUrl?: string | null;
   /** Set when the console itself runs the session. */
   managed?: boolean;
+  account?: number | null;
 }
 
 /** A wait for the next prompt. Every other wait is a question on screen, where a keystroke is an answer. */
@@ -123,6 +124,7 @@ export function createSession(signal: Signal): Session {
   return {
     id: signal.sessionId,
     provider: signal.provider,
+    account: signal.account ?? null,
     state,
     stateAt: signal.at,
     waitingFor: waiting ? (signal.reason ?? idlePrompt) : null,
@@ -160,6 +162,8 @@ export function applySignal(session: Session, signal: Signal): SessionPatch {
     Object.assign(patch, { [key]: value });
   }
   if (patch.pid !== undefined) Object.assign(patch, unplaced); // resumed in another process
+  // A session stays with the account it was first seen on.
+  if (signal.account != null && session.account === null) patch.account = signal.account;
   if (signal.managed !== undefined && signal.managed !== session.managed) patch.managed = signal.managed;
   if (signal.remoteUrl !== undefined && signal.remoteUrl !== session.remoteUrl)
     patch.remoteUrl = signal.remoteUrl;
