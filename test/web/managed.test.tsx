@@ -23,6 +23,17 @@ const open = async (session: Partial<SessionSummary>, answers: Record<string, un
       { ...workspace, path: '/Users/me/dev/other', projectId: 2 },
     ],
     '/projects/1/work': { items: [], repos: [] },
+    '/accounts': [
+      {
+        id: 1,
+        name: 'claude',
+        provider: 'claude',
+        directory: '/c',
+        plan: null,
+        createdAt: 0,
+        launches: true,
+      },
+    ],
     [`/sessions/${id}/control`]: { interrupt: anyPlan, message: anyPlan, stop: anyPlan },
     ...answers,
   });
@@ -58,7 +69,7 @@ describe('starting a session', () => {
   });
 
   test('asks on which account, when there are several', async () => {
-    const account = { provider: 'claude', directory: '/c', plan: null, createdAt: 0 };
+    const account = { provider: 'claude', directory: '/c', plan: null, createdAt: 0, launches: true };
     const accounts = [
       { id: 1, name: 'home', ...account },
       { id: 2, name: 'work', ...account },
@@ -70,6 +81,7 @@ describe('starting a session', () => {
     await userEvent.selectOptions(screen.getByLabelText(/What it may do/), 'default');
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(daemon.requests).toEqual([]); // not before an account is chosen
+    expect(within(screen.getByLabelText(/On which account/)).getAllByRole('option')).toHaveLength(3);
     await userEvent.selectOptions(screen.getByLabelText(/On which account/), 'work');
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(daemon.requests[0]?.body).toMatchObject({ account: 2 });

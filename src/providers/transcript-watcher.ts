@@ -1,16 +1,47 @@
 import { type FSWatcher, watch } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import type { SignalSink } from '../../core/correlator.ts';
-import { tailLines } from '../../daemon/tail.ts';
-import type { Store } from '../../store/store.ts';
-import { parserVersion, readTranscriptLine, transcriptOwner } from './transcript.ts';
+import type { SignalSink } from '../core/correlator.ts';
+import type { Signal } from '../core/session-state.ts';
+import type { Finding, UsageSample } from '../model.ts';
+import type { Store } from '../store/store.ts';
+import { tailLines } from './tail.ts';
 
-export interface TranscriptWatcherOptions {
+/** Whose transcript a file is. */
+export interface TranscriptOwner {
+  sessionId: string;
+  /** Set for a subagent's own file. */
+  agentId: string | null;
+}
+
+/** What one line of a transcript says. */
+export interface TranscriptEntry {
+  /** Null for a line that only tells of something the session made. */
+  signal: Signal | null;
+  usage: UsageSample | null;
+  findings: Finding[];
+}
+
+/** How one program writes its transcripts. */
+export interface TranscriptReader<Context> {
+  /** Raised when the reader takes more from a line than before: every transcript is then read again. */
+  readonly version: number;
+  /** `path` is relative to the directory that is followed. Null for a file that is no transcript. */
+  ownerOf(path: string): TranscriptOwner | null;
+  /**
+   * What has to be known of a file before its lines make sense. Asked for once per file and run;
+   * undefined while the file does not tell yet, and it is then looked at again later.
+   */
+  contextOf(path: string): Promise<Context | undefined>;
+  readLine(line: string, owner: TranscriptOwner, context: Context): TranscriptEntry | null;
+}
+
+export interface TranscriptWatcherOptions<Context> {
   store: Store;
   correlator: SignalSink;
-  /** A Claude config directory's `projects`. */
+  /** The directory the transcripts are under, at whatever depth. */
   root: string;
+  reader: TranscriptReader<Context>;
   log?: (message: string) => void;
   /** Transcripts last written before this age are history nobody asks for. */
   maxAgeMs?: number;
@@ -21,8 +52,9 @@ export interface TranscriptWatcherOptions {
 const day = 24 * 60 * 60 * 1000;
 
 /** Follows every transcript under a directory, reading each from where it was left. Never writes there. */
-export class TranscriptWatcher {
-  readonly #options: Required<TranscriptWatcherOptions>;
+export class TranscriptWatcher<Context> {
+  readonly #options: Required<TranscriptWatcherOptions<Context>>;
+  readonly #contexts = new Map<string, Context>();
   readonly #pending = new Set<string>();
   /** Size and time of each file when last read, to pass over the ones that did not change. */
   readonly #seen = new Map<string, string>();
@@ -31,7 +63,7 @@ export class TranscriptWatcher {
   #timer: NodeJS.Timeout | null = null;
   #stopped = false;
 
-  constructor(options: TranscriptWatcherOptions) {
+  constructor(options: TranscriptWatcherOptions<Context>) {
     this.#options = { log: () => {}, maxAgeMs: 30 * day, rescanMs: 5000, ...options };
   }
 
@@ -117,25 +149,31 @@ export class TranscriptWatcher {
   }
 
   async #readFile(path: string): Promise<void> {
-    const { store, correlator, root } = this.#options;
-    const owner = transcriptOwner(relative(root, path));
+    const { store, correlator, root, reader } = this.#options;
+    const owner = reader.ownerOf(relative(root, path));
     if (!owner) return;
     const info = await stat(path).catch(() => null);
     if (!info) return;
+    const context = this.#contexts.get(path) ?? (await reader.contextOf(path));
+    if (context === undefined) return;
+    this.#contexts.set(path, context);
     const known = store.transcriptPosition(path);
-    await tailLines(path, known?.parser === parserVersion ? known : null, (lines, position) => {
+    await tailLines(path, known?.parser === reader.version ? known : null, (lines, position) => {
       store.transaction(() => {
         for (const line of lines) {
-          const entry = readTranscriptLine(line, owner);
+          const entry = reader.readLine(line, owner, context);
           if (!entry) continue;
           const transcriptPath = owner.agentId ? null : path;
-          if (entry.signal) correlator.signal({ ...entry.signal, transcriptPath });
-          // A file can begin with a line that only links to something.
-          else if (!store.session(owner.sessionId)) continue;
-          if (entry.usage) store.recordUsage(entry.usage);
+          const session = entry.signal
+            ? correlator.signal({ ...entry.signal, transcriptPath })
+            : store.session(owner.sessionId);
+          if (!session) continue; // a file can begin with a line that only links to something
+          const { usage } = entry;
+          // Where a request does not name its model, it is the one its session was said to use.
+          if (usage) store.recordUsage({ ...usage, model: usage.model ?? session.model });
           for (const finding of entry.findings) store.addFinding(owner.sessionId, finding);
         }
-        store.setTranscriptPosition({ path, parser: parserVersion, ...position });
+        store.setTranscriptPosition({ path, parser: reader.version, ...position });
       });
     });
     this.#seen.set(path, `${info.size}:${info.mtimeMs}`);

@@ -1,7 +1,7 @@
 import { type FormEvent, Fragment, type ReactNode, useState } from 'react';
 import { sessionState, shortCount } from '../../src/format.ts';
 import {
-  type Account,
+  type AccountInfo,
   type Action,
   type Agent,
   type Artifact,
@@ -65,7 +65,7 @@ function Sessions({
   sessions: SessionSummary[];
   agents: Agent[];
   directories: string[];
-  accounts: Account[];
+  accounts: AccountInfo[];
   now: number;
 }) {
   const [launching, setLaunching] = useState<SessionSummary | 'new' | null>(null);
@@ -74,6 +74,8 @@ function Sessions({
   const running = sessions.filter(({ state }) => state !== 'ended');
   const shown = ended ? sessions : running;
   const past = sessions.length - running.length;
+  const able = ({ account }: SessionSummary) =>
+    accounts.some(({ id, launches }) => launches && (account === null || account === id));
   const names = new Map<number | null, string>(accounts.map(({ id, name }) => [id, name]));
   const launched = (id: string) => {
     setLaunching(null);
@@ -85,7 +87,7 @@ function Sessions({
         <Launch
           key={launching === 'new' ? 'new' : launching.id}
           directories={directories}
-          accounts={accounts}
+          accounts={accounts.filter(({ launches }) => launches)}
           resume={launching === 'new' ? undefined : launching}
           onLaunched={launched}
           onCancel={() => setLaunching(null)}
@@ -137,7 +139,7 @@ function Sessions({
                         Control
                       </button>
                     )}{' '}
-                    {session.state === 'ended' && session.startCwd && (
+                    {session.state === 'ended' && session.startCwd && launching === null && able(session) && (
                       <button type="button" onClick={() => setLaunching(session)}>
                         Go on…
                       </button>
@@ -476,7 +478,7 @@ export function ProjectPage({
   const agents = useResource<Agent[]>(`/agents?${scope}`, ['sessions', 'projects']);
   const tasks = useResource<Task[]>(`/tasks?${scope}`, ['sessions', 'projects']);
   const artifacts = useResource<Artifact[]>(`/artifacts?${scope}`, ['sessions', 'projects']);
-  const accounts = useResource<Account[]>('/accounts', ['limits']);
+  const accounts = useResource<AccountInfo[]>('/accounts', ['limits']);
   const workspaces = useResource<FiledWorkspace[]>('/workspaces', ['projects']);
   const directories = (workspaces.data ?? []).filter((w) => w.projectId === project.id).map((w) => w.path);
   const log = useResource<Action[]>(`/actions?${scope}`, ['sessions']);

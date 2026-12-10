@@ -3,6 +3,7 @@ import { isAbsolute, normalize } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ProviderAdapter } from '../../core/provider.ts';
+import type { AccountInfo } from '../../model.ts';
 import type { Accounts } from '../accounts.ts';
 import { idOf, readBody, refuse } from './body.ts';
 
@@ -25,7 +26,13 @@ export function accountRoutes(
   const app = new Hono();
   const list = () => accounts.all().map(({ account }) => account);
 
-  app.get('/accounts', (c) => c.json(list()));
+  app.get('/accounts', (c) =>
+    c.json(
+      accounts
+        .all()
+        .map(({ account, adapter }): AccountInfo => ({ ...account, launches: adapter.managed !== null })),
+    ),
+  );
 
   app.post('/accounts', async (c) => {
     const account = await readBody(c, newAccount);

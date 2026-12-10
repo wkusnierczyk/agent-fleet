@@ -3,8 +3,12 @@ import { join } from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { Correlator } from '../src/core/correlator.ts';
 import { ProcessFiles } from '../src/providers/claude/process-files.ts';
-import { readTranscriptLine, transcriptOwner } from '../src/providers/claude/transcript.ts';
-import { TranscriptWatcher } from '../src/providers/claude/transcript-watcher.ts';
+import {
+  claudeTranscripts,
+  readTranscriptLine,
+  transcriptOwner,
+} from '../src/providers/claude/transcript.ts';
+import { TranscriptWatcher } from '../src/providers/transcript-watcher.ts';
 import { Store } from '../src/store/store.ts';
 import { hook, post, temporaryDirectory, testDaemon } from './support/daemon.ts';
 import { append, assistant, lines, toolResult, user, write } from './support/transcript.ts';
@@ -82,7 +86,7 @@ describe('the watcher', () => {
     const store = new Store(':memory:');
     const correlator = new Correlator(store);
     const watcher = () => {
-      const made = new TranscriptWatcher({ store, correlator, root, ...options });
+      const made = new TranscriptWatcher({ store, correlator, root, reader: claudeTranscripts, ...options });
       onTestFinished(() => made.stop());
       return made;
     };
