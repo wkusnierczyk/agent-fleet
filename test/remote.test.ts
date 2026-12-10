@@ -86,7 +86,9 @@ async function signIn(home: string, origin: string) {
   expect(link.startsWith(`${origin}/login?code=`)).toBe(true);
   const { status, cookie } = await ask(origin, link.slice(origin.length));
   expect(status).toBe(302);
-  return { cookie, 'sec-fetch-site': 'same-origin' };
+  // What a browser sends to an origin it does not trust: no `Sec-Fetch-Site`, and an `Origin` only with
+  // what is no plain read.
+  return { cookie };
 }
 
 /** Every route that does something, taken from the routes themselves, so that a new one is covered. */
@@ -130,7 +132,10 @@ describe('a page on another machine', () => {
     const routes = await actionRoutes();
     expect(routes.length).toBeGreaterThan(12);
     for (const [method, path] of routes) {
-      expect([path, (await ask(origin, path, { method, headers, body: '{}' })).status]).toEqual([path, 403]);
+      expect([
+        path,
+        (await ask(origin, path, { method, headers: { ...headers, origin }, body: '{}' })).status,
+      ]).toEqual([path, 403]);
     }
     expect(daemon.store.actions()).toEqual([]);
   }, 20_000);
@@ -139,17 +144,25 @@ describe('a page on another machine', () => {
     const { home, remote, daemon } = await setup({ control: true });
     const origin = await remote();
     const headers = await signIn(home, origin);
-    const interrupt = { method: 'POST', headers, body: '{"operation":"interrupt"}' };
+    const own = { ...headers, origin };
+    const interrupt = { method: 'POST', headers: own, body: '{"operation":"interrupt"}' };
     expect((await ask(origin, '/api/sessions/s1/control', interrupt)).status).toBe(200);
     expect(daemon.store.actions()).toHaveLength(1);
     for (const path of ['/api/launch', '/api/accounts', '/api/login', '/api/accounts/1']) {
-      expect((await ask(origin, path, { method: 'POST', headers, body: '{}' })).status).toBe(403);
+      expect((await ask(origin, path, { method: 'POST', headers: own, body: '{}' })).status).toBe(403);
     }
     // From a page that is not the console's, also not then.
-    const foreign = { ...headers, 'sec-fetch-site': 'cross-site' };
-    expect((await ask(origin, '/api/sessions/s1/control', { ...interrupt, headers: foreign })).status).toBe(
-      403,
-    );
+    const strangers = [
+      { origin: 'http://100.99.99.99:4711' },
+      { origin: 'null' },
+      {},
+      { 'sec-fetch-site': 'cross-site' },
+    ];
+    for (const stranger of strangers) {
+      const foreign = { ...interrupt, headers: { ...headers, ...stranger } };
+      expect((await ask(origin, '/api/sessions/s1/control', foreign)).status).toBe(403);
+    }
+    expect(daemon.store.actions()).toHaveLength(1);
   }, 20_000);
 
   test('gets nothing without signing in, and no token of this machine helps', async () => {
