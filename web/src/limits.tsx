@@ -66,8 +66,13 @@ export function Limits({
           <h2>{limit.account.name}</h2>
           {limit.windows.length === 0 ? (
             <p className="unknown">
-              Limits unknown. They come from Claude Code’s status line: see{' '}
-              <code>fleet statusline --help</code>.
+              Limits unknown.
+              {limit.provider === 'claude' && (
+                <>
+                  {' '}
+                  They come from Claude Code’s status line: see <code>fleet statusline --help</code>.
+                </>
+              )}
             </p>
           ) : (
             <>

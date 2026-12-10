@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { readConfig } from '../../config.ts';
 import type { AccountAdapter, ProviderAdapter } from '../../core/provider.ts';
+import { TranscriptWatcher } from '../transcript-watcher.ts';
 import { claudeCommands } from './commands.ts';
 import { claudeConfigDir, directoryEnv, rateLimitsPath } from './directory.ts';
 import { readHookEvent } from './hook-event.ts';
@@ -11,7 +12,7 @@ import { ProcessFiles } from './process-files.ts';
 import { promptText, showsQuestion } from './screen.ts';
 import { hookSignal } from './signals.ts';
 import { readApiRequests } from './telemetry.ts';
-import { TranscriptWatcher } from './transcript-watcher.ts';
+import { claudeTranscripts } from './transcript.ts';
 
 /** Claude Code. `start` stands in for the Agent SDK in tests. */
 export const claudeProvider = ({ start }: { start?: StartQuery } = {}): ProviderAdapter => ({
@@ -29,7 +30,13 @@ export const claudeProvider = ({ start }: { start?: StartQuery } = {}): Provider
 
   open({ directory }, { store, correlator, home, log, exists }): AccountAdapter {
     const processes = new ProcessFiles(join(directory, 'sessions'), correlator, exists);
-    const transcripts = new TranscriptWatcher({ store, correlator, log, root: join(directory, 'projects') });
+    const transcripts = new TranscriptWatcher({
+      store,
+      correlator,
+      log,
+      reader: claudeTranscripts,
+      root: join(directory, 'projects'),
+    });
     const managed = new ManagedSessions({ correlator, log, claudeDir: directory, ...(start && { start }) });
     return {
       managed,

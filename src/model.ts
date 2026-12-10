@@ -416,3 +416,8 @@ export interface Account extends AccountSource {
   plan: string | null;
   createdAt: number;
 }
+
+export interface AccountInfo extends Account {
+  /** Whether the console can start sessions on it. */
+  launches: boolean;
+}

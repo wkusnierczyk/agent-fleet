@@ -1,18 +1,12 @@
 import { sep } from 'node:path';
 import type { Signal } from '../../core/session-state.ts';
 import type { Finding, TaskState, UsageSample } from '../../model.ts';
+import type { TranscriptEntry, TranscriptOwner, TranscriptReader } from '../transcript-watcher.ts';
 
 import { fileFinding, pageFindings, pullFindings } from './artifacts.ts';
 
 /** Raise it when the parser reads more from a line than before: every transcript is then read again. */
 export const parserVersion = 3;
-
-/** Whose transcript a file is. */
-export interface TranscriptOwner {
-  sessionId: string;
-  /** Set for a subagent's own file. */
-  agentId: string | null;
-}
 
 /**
  * A session's transcript is `<project>/<session>.jsonl`, and its subagents' are somewhere under
@@ -24,14 +18,6 @@ export function transcriptOwner(path: string): TranscriptOwner | null {
   if (rest.length === 0) return { sessionId: session.slice(0, -'.jsonl'.length), agentId: null };
   const agent = /^agent-(.+)\.jsonl$/.exec(rest.at(-1) ?? '');
   return rest[0] === 'subagents' && agent?.[1] ? { sessionId: session, agentId: agent[1] } : null;
-}
-
-/** What one line of a transcript says. */
-export interface TranscriptEntry {
-  /** Null for a line that only tells of something the session made. */
-  signal: Signal | null;
-  usage: UsageSample | null;
-  findings: Finding[];
 }
 
 type Json = Record<string, unknown>;
@@ -181,3 +167,10 @@ export function readTranscriptLine(line: string, owner: TranscriptOwner): Transc
     findings,
   };
 }
+
+export const claudeTranscripts: TranscriptReader<null> = {
+  version: parserVersion,
+  ownerOf: transcriptOwner,
+  contextOf: async () => null,
+  readLine: readTranscriptLine,
+};
