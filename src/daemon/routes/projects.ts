@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { board } from '../../core/board.ts';
 import { projectWork } from '../../core/work.ts';
 import { settableStatuses } from '../../model.ts';
 import type { ProjectChange, Store } from '../../store/store.ts';
@@ -31,6 +32,8 @@ export function projectRoutes(store: Store, now: () => number): Hono {
     const same = store.projects().find((p) => p.name.toLowerCase() === wanted?.toLowerCase());
     if (same && same.id !== id) throw refuse(409, `there is a project named ${same.name} already`);
   };
+
+  app.get('/board', (c) => c.json(board(store, now())));
 
   app.get('/projects', (c) => c.json(store.projects()));
 

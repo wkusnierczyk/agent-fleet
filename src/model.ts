@@ -267,3 +267,29 @@ export type Finding =
 
 /** Whose records to list. */
 export type Scope = { sessionId: string } | { projectId: number };
+
+/** A project's status as shown: what the user set, or *progressing* while a session is active. */
+export type ProjectStatus = SettableStatus | 'progressing';
+export const projectStatuses = ['progressing', 'pending', 'planned', 'parked', 'complete'] as const;
+
+export interface ProjectHint {
+  status: SettableStatus;
+  reason: string;
+}
+
+/** A project as the board shows it. */
+export interface ProjectCard extends Omit<Project, 'status'> {
+  status: ProjectStatus;
+  setStatus: SettableStatus;
+  hint: ProjectHint | null;
+  /** The sessions that have not ended. */
+  sessions: Pick<Session, 'id' | 'state' | 'waitingFor'>[];
+  lastActivityAt: number | null;
+  today: UsageSum | null;
+  openIssues: number;
+  openPrs: number;
+  /** How many of its open pull requests have checks in each state. */
+  checks: Record<CheckState, number>;
+  /** Why its issues and pull requests may be out of date. */
+  workError: string | null;
+}
