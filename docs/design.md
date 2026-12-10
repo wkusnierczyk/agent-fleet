@@ -378,6 +378,12 @@ What was found while building, release by release. The text above is the draft a
 - **Git is looked for among the processes** below the session, instead of waiting for `PostToolUse`. That covers git run by scripts and needs no hooks.
 - **iTerm2 is reached through AppleScript**, not its Python API, which has to be installed and turned on.
 
+### 0.4.0
+
+- **Managed sessions need answers, not only controls.** Without a terminal, permission prompts have to come to the console. They are shown whole and answered one at a time, by id, through the SDK's own callback.
+- **The user's own `claude` runs them**, so all sessions are of one version and one sign-in. The copy the SDK brings is a fallback.
+- **No default for the permission mode**, and `bypassPermissions` is not offered.
+
 ## Sources
 
 - [Claude Code hooks reference](https://code.claude.com/docs/en/hooks)

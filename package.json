@@ -1,6 +1,6 @@
 {
   "name": "agent-fleet",
-  "version": "0.4.0-dev",
+  "version": "0.4.0",
   "description": "Local-first console over every coding-agent project you run",
   "private": true,
   "type": "module",
