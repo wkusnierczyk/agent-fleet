@@ -347,6 +347,19 @@ Ship read-only first; control comes only after the console has proven it sees se
 | Running several subscriptions conflicts with a provider's terms | Unknown | Check each provider's terms before phase 5 |
 | Scope creep into orchestration | High | Non-goals section; the console observes and steers, it does not assign work |
 
+## Changes since the draft
+
+What was found while building, release by release. The text above is the draft as it was.
+
+### 0.1.0
+
+- **`WorktreeCreate` is not hooked.** A hook on that event replaces Claude Code's own git command. `CwdChanged` shows the new directory.
+- **`PostToolBatch` in place of `PostToolUse`.** It carries the same calls in one event, and is the only sign that no permission prompt of the batch is still open.
+- **`SessionStart` and `SessionEnd` go through a script.** `SessionStart` takes no HTTP hook; an HTTP hook that fails on `SessionEnd` prints an error.
+- **The hooks have their own token**, good only for sending events. It sits in the settings' `env`, where the agent can read it.
+- **Claude Code's process files are a fourth signal.** `~/.claude/sessions/<pid>.json` names the session, process and status of each running `claude`. It is undocumented, so it only adds to the others. It replaces guessing from the process table for sessions older than the hooks, and shows a prompt being answered, which no hook does.
+- **No `chokidar`.** Node's recursive `fs.watch`, with a walk every few seconds for what it misses, is enough.
+
 ## Sources
 
 - [Claude Code hooks reference](https://code.claude.com/docs/en/hooks)
