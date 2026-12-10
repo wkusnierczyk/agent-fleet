@@ -5,8 +5,18 @@ import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { type ProcessRow, psColumns, readProcesses } from '../src/control/process-table.ts';
 import { run } from '../src/control/run.ts';
 import { runsGit, StopDriver } from '../src/control/stop.ts';
+import type { Session } from '../src/model.ts';
 import { temporaryDirectory } from './support/daemon.ts';
 import { session } from './support/sessions.ts';
+
+/** The sessions on record: as they were, unless a test says otherwise. */
+const records = new Map<string, Session>();
+const current = (id: string) => records.get(id);
+const on = (over: Partial<Session>): Session => {
+  const made = session(over);
+  records.set(made.id, made);
+  return made;
+};
 
 const exists = (pid: number) => {
   try {
@@ -30,13 +40,16 @@ async function child(script: string) {
     if (!found) throw new Error('not there yet');
     return found;
   });
-  return { pid, exited, own: session({ pid, pidStartedAt: row.startedAt }) };
+  return { pid, exited, own: on({ pid, pidStartedAt: row.startedAt }) };
 }
 
 describe('a real process', () => {
   test('ends, and no other', async () => {
     const [one, other] = [await child('sleep 30; true'), await child('sleep 30; true')];
-    expect(await new StopDriver({ run, lookMs: 50 }).send('stop', one.own)).toEqual({ outcome: 'done' });
+    records.set(one.own.id, one.own); // both go by one id here
+    expect(await new StopDriver({ current, run, lookMs: 50 }).send('stop', one.own)).toEqual({
+      outcome: 'done',
+    });
     await one.exited;
     expect(exists(one.pid)).toBe(false);
     expect(exists(other.pid)).toBe(true);
@@ -44,12 +57,14 @@ describe('a real process', () => {
 
   test('that came later under the same number is left alone', async () => {
     const { pid, own } = await child('sleep 30; true');
-    const earlier = session({ ...own, pidStartedAt: (own.pidStartedAt ?? 0) - 60_000 });
-    expect(await new StopDriver({ run }).send('stop', earlier)).toMatchObject({
+    const earlier = on({ ...own, pidStartedAt: (own.pidStartedAt ?? 0) - 60_000 });
+    expect(await new StopDriver({ current, run }).send('stop', earlier)).toMatchObject({
       outcome: 'done',
       reason: expect.stringMatching(/already/),
     });
-    expect(await new StopDriver({ run }).send('stop', session({ pid, pidStartedAt: null }))).toMatchObject({
+    expect(
+      await new StopDriver({ current, run }).send('stop', on({ pid, pidStartedAt: null })),
+    ).toMatchObject({
       outcome: 'failed',
       reason: expect.stringMatching(/made sure of/),
     });
@@ -67,14 +82,16 @@ describe('a real process', () => {
       signalled = performance.now() - start;
       process.kill(target, 'SIGTERM');
     };
-    expect(await new StopDriver({ run, kill, lookMs: 100 }).send('stop', own)).toEqual({ outcome: 'done' });
+    expect(await new StopDriver({ current, run, kill, lookMs: 100 }).send('stop', own)).toEqual({
+      outcome: 'done',
+    });
     expect(signalled).toBeGreaterThan(1000);
   });
 
   test('is signalled all the same when git does not end', async () => {
     const { own } = await child('git 30; true');
     const start = performance.now();
-    const driver = new StopDriver({ run, lookMs: 50, gitMs: 400 });
+    const driver = new StopDriver({ current, run, lookMs: 50, gitMs: 400 });
     expect(await driver.send('stop', own)).toEqual({ outcome: 'done' });
     expect(performance.now() - start).toBeGreaterThan(390);
   });
@@ -89,16 +106,24 @@ describe('a real process', () => {
       if (!found) throw new Error('not there yet');
       return found;
     });
-    const own = session({ pid: below.pid, pidStartedAt: below.startedAt });
-    expect(await new StopDriver({ run, lookMs: 50, exitMs: 2000 }).send('stop', own)).toEqual({
+    const own = on({ pid: below.pid, pidStartedAt: below.startedAt });
+    expect(await new StopDriver({ current, run, lookMs: 50, exitMs: 2000 }).send('stop', own)).toEqual({
       outcome: 'done',
     });
+  });
+
+  test('is left alone when it holds another session by the time git is done', async () => {
+    const { pid, own } = await child('git 0.5; sleep 30');
+    const stopped = new StopDriver({ current, run, lookMs: 50 }).send('stop', own);
+    records.set(own.id, { ...own, state: 'ended' });
+    expect(await stopped).toMatchObject({ outcome: 'done', reason: expect.stringMatching(/already/) });
+    expect(exists(pid)).toBe(true);
   });
 
   test('that will not end is reported, and not forced', async () => {
     const { pid, own } = await child('trap "" TERM; while true; do sleep 0.1; done');
     await new Promise((resolve) => setTimeout(resolve, 100));
-    const driver = new StopDriver({ run, lookMs: 50, exitMs: 300 });
+    const driver = new StopDriver({ current, run, lookMs: 50, exitMs: 300 });
     expect(await driver.send('stop', own)).toMatchObject({
       outcome: 'failed',
       reason: expect.stringMatching(/still running/),

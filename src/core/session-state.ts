@@ -14,6 +14,8 @@ export type SignalKind =
   | 'waiting'
   /** The turn ended, or the user interrupted it. */
   | 'finished'
+  /** Its running process says that it is at its prompt; so it runs, whatever was known before. */
+  | 'resting'
   | 'ended'
   /** Says something about the session, nothing about its state. */
   | 'note';
@@ -34,6 +36,8 @@ export interface Signal {
   permissionMode?: string | null;
   model?: string | null;
   pid?: number | null;
+  /** When that process started, where the source tells. */
+  pidStartedAt?: number | null;
   /** Null says that there is none, and left out that nothing is known. */
   remoteUrl?: string | null;
   /** Set when the console itself runs the session. */
@@ -85,6 +89,8 @@ function next(session: Session, signal: Signal): Condition {
       if (session.state === 'ended') return stay;
       if (agentId) return isAsking(session) ? plain('working') : stay;
       return plain('idle');
+    case 'resting':
+      return plain('idle');
     case 'waiting': {
       const waitingFor = signal.reason ?? idlePrompt;
       if (session.state === 'ended' && late) return stay;
@@ -109,6 +115,7 @@ const initial: Record<SignalKind, SessionState> = {
   batch: 'working',
   waiting: 'waiting',
   finished: 'idle',
+  resting: 'idle',
   ended: 'ended',
   note: 'idle',
 };
@@ -140,6 +147,7 @@ export function createSession(signal: Signal): Session {
     pid: signal.pid ?? null,
     remoteUrl: signal.remoteUrl ?? null,
     ...unplaced,
+    pidStartedAt: signal.pidStartedAt ?? null,
     managed: signal.managed ?? false,
     startedAt: signal.at,
     lastActivityAt: signal.at,
@@ -162,7 +170,11 @@ export function applySignal(session: Session, signal: Signal): SessionPatch {
     if (value == null || value === session[key] || (outdated && session[key] !== null)) continue;
     Object.assign(patch, { [key]: value });
   }
-  if (patch.pid !== undefined) Object.assign(patch, unplaced); // resumed in another process
+  if (patch.pid !== undefined) {
+    Object.assign(patch, unplaced, { pidStartedAt: signal.pidStartedAt ?? null }); // resumed in another process
+  } else if (signal.pidStartedAt != null && signal.pid === session.pid && session.pidStartedAt === null) {
+    patch.pidStartedAt = signal.pidStartedAt;
+  }
   // A session stays with the account it was first seen on.
   if (signal.account != null && session.account === null) patch.account = signal.account;
   if (signal.managed !== undefined && signal.managed !== session.managed) patch.managed = signal.managed;

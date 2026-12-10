@@ -7,6 +7,8 @@ import type { Run } from './run.ts';
 
 export interface StopOptions {
   run: Run;
+  /** The session as it is on record now. */
+  current: (sessionId: string) => Session | undefined;
   kill?: (pid: number, signal: 'SIGTERM') => void;
   /** How often the process table is read while waiting. */
   lookMs?: number;
@@ -58,7 +60,7 @@ export class StopDriver implements Driver {
 
   async send(operation: Operation, session: Session): Promise<DriverResult> {
     if (operation !== 'stop') return { outcome: 'failed', reason: 'A signal only stops a session.' };
-    const { lookMs, gitMs, exitMs, kill } = this.#options;
+    const { lookMs, gitMs, exitMs, kill, current } = this.#options;
 
     let waited = 0;
     for (let quiet = 0; quiet < quietLooks; ) {
@@ -74,7 +76,12 @@ export class StopDriver implements Driver {
       await sleep(lookMs);
       waited += lookMs;
     }
-    // The last look was just now: the number is still the session's.
+    // The last look was just now: the number is still that of the process. It has to hold this session
+    // still, too, and not one that took its place while git was waited for.
+    const now = current(session.id);
+    if (!now || now.state === 'ended' || now.pid !== session.pid) {
+      return { outcome: 'done', reason: 'It had ended already.' };
+    }
     try {
       kill(session.pid as number, 'SIGTERM');
     } catch (error) {

@@ -37,7 +37,7 @@ test('the process table is read as macOS and as Linux give it', () => {
   expect(readProcesses(macos).get(400)).toEqual({
     pid: 400,
     parent: 300,
-    startedAt: new Date(2026, 11, 9, 23, 55, 6).getTime(),
+    startedAt: Date.UTC(2026, 11, 9, 23, 55, 6),
     tty: 'ttys000',
     command: 'claude',
   });
@@ -78,7 +78,7 @@ describe('a session', () => {
     store.insertSession(session({ pid: 600 }));
     await table.poll();
     expect(store.session('s1')).toMatchObject({ surface: 'tmux', tty: 'ttys004', pane: '%7' });
-    expect(store.session('s1')?.pidStartedAt).toBe(new Date(2026, 11, 9, 23, 56, 6).getTime());
+    expect(store.session('s1')?.pidStartedAt).toBe(Date.UTC(2026, 11, 9, 23, 56, 6));
   });
 
   test('ends when its process’s number belongs to a later process', async () => {
@@ -98,6 +98,13 @@ describe('a session', () => {
     texts.ps = macos.replace('600   550 Ss ', '600   550 Z  ') + own;
     await table.poll(() => 5000);
     expect(store.session('s1')?.state).toBe('ended');
+  });
+
+  test('whose process file names an earlier start is not the process that has its number now', async () => {
+    const { store, table } = setup(macos + own);
+    store.insertSession(session({ pid: 600, pidStartedAt: Date.UTC(2026, 11, 1) }));
+    await table.poll(() => 5000);
+    expect(store.session('s1')).toMatchObject({ state: 'ended', endReason: 'process_gone' });
   });
 
   test('resumed in another process is looked up afresh', () => {
@@ -125,6 +132,20 @@ test('this machine’s own process table can be read', async () => {
   const me = readProcesses(out).get(process.pid);
   expect(me?.parent).toBe(process.ppid);
   expect(Math.abs((me?.startedAt ?? 0) - (Date.now() - process.uptime() * 1000))).toBeLessThan(5000);
+});
+
+test('start times do not change with the time zone', async () => {
+  const before = process.env.TZ;
+  const read = async (zone: string) => {
+    process.env.TZ = zone;
+    return readProcesses((await run('ps', psColumns)).out).get(process.pid)?.startedAt;
+  };
+  try {
+    expect(await read('Asia/Tokyo')).toBe(await read('America/New_York'));
+  } finally {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  }
 });
 
 test('a command that is missing or fails gives its result, and never throws', async () => {

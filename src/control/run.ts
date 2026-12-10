@@ -12,7 +12,9 @@ export type Run = (command: string, args: readonly string[], input?: string) => 
 
 export const run: Run = (command, args, input) =>
   new Promise((resolve) => {
-    const env = { ...process.env, LC_ALL: 'C' }; // dates and messages in one known form
+    // Dates and messages in one known form. `ps` tells times in the zone of the moment, which changes
+    // on a journey, while a running Node keeps to the one it started in.
+    const env = { ...process.env, LC_ALL: 'C', ...(command === 'ps' && { TZ: 'UTC0' }) };
     const child = execFile(command, args, { env, timeout: 10_000 }, (error, out, err) => {
       const code = error ? (typeof error.code === 'number' ? error.code : null) : 0;
       resolve({ code, out, err });

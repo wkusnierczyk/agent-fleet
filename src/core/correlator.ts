@@ -59,6 +59,7 @@ export class Correlator implements SignalSink {
 
   /** Takes a signal and returns the session as it is now. */
   signal(signal: Signal): Session {
+    if (signal.pid != null) this.#replace(signal.pid, signal.sessionId, signal.at);
     const known = this.#store.session(signal.sessionId);
     if (!known) {
       const session = createSession(signal);
@@ -71,6 +72,22 @@ export class Correlator implements SignalSink {
     const session = { ...known, ...patch };
     this.onSession(session);
     return session;
+  }
+
+  /**
+   * A process holds one session at a time. When it is seen with another than before, as after `/clear`,
+   * the one before has ended: whatever is done to the process from now on is done to the new one.
+   */
+  #replace(pid: number, sessionId: string, at: number): void {
+    for (const id of this.#store.othersOn(pid, sessionId)) {
+      const ended = {
+        state: 'ended',
+        waitingFor: null,
+        waitingAgentId: null,
+        endReason: 'replaced',
+      } as const;
+      this.#store.updateSession({ id, ...ended, stateAt: at, endedAt: at });
+    }
   }
 
   /**
