@@ -52,6 +52,10 @@ export const assistant = (at: string, reply: Reply = {}, over: object = {}) => (
   },
 });
 
+/** A reply that calls a tool. */
+export const toolUse = (at: string, name: string, input: object, over: object = {}) =>
+  assistant(at, { stop: 'tool_use', content: [{ type: 'tool_use', id: 'toolu_1', name, input }] }, over);
+
 export const lines = (...records: object[]): string => records.map((r) => `${JSON.stringify(r)}\n`).join('');
 
 export function write(path: string, text: string): void {

@@ -30,6 +30,7 @@ describe('a line', () => {
     ['a prompt', user(t(1), 'SECRET prompt'), 'prompted'],
     ['a prompt with an image', user(t(1), [{ type: 'image' }, { type: 'text', text: 'SECRET' }]), 'prompted'],
     ['a tool’s result', toolResult(t(1)), 'activity'],
+    ['the result of a tool that ends the turn', toolResult(t(1), { toolEndsTurn: true }), 'finished'],
     ['an interrupt', user(t(1), [{ type: 'text', text: '[Request interrupted by user]' }]), 'finished'],
     ['a refusal', user(t(1), '[Request interrupted by user for tool use]'), 'finished'],
     ['text the program wrote', user(t(1), 'SECRET caveat', { isMeta: true }), 'note'],

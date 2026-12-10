@@ -131,6 +131,7 @@ export class TranscriptWatcher {
           const transcriptPath = owner.agentId ? null : path;
           correlator.signal({ ...entry.signal, transcriptPath });
           if (entry.usage) store.recordUsage(entry.usage);
+          for (const finding of entry.findings) store.addFinding(owner.sessionId, finding);
         }
         store.setTranscriptPosition({ path, parser: parserVersion, ...position });
       });

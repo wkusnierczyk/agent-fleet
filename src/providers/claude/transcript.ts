@@ -1,9 +1,9 @@
 import { sep } from 'node:path';
 import type { Signal } from '../../core/session-state.ts';
-import type { UsageSample } from '../../model.ts';
+import type { Finding, TaskState, UsageSample } from '../../model.ts';
 
 /** Raise it when the parser reads more from a line than before: every transcript is then read again. */
-export const parserVersion = 1;
+export const parserVersion = 2;
 
 /** Whose transcript a file is. */
 export interface TranscriptOwner {
@@ -28,6 +28,7 @@ export function transcriptOwner(path: string): TranscriptOwner | null {
 export interface TranscriptEntry {
   signal: Signal;
   usage: UsageSample | null;
+  findings: Finding[];
 }
 
 type Json = Record<string, unknown>;
@@ -49,6 +50,8 @@ function userKind(record: Json, message: Json): Signal['kind'] {
       ? message.content
       : text(blocks.find((b) => b?.type === 'text')?.text);
   if (first?.startsWith(interrupted)) return 'finished';
+  // Some tools end the turn themselves, such as the one a subagent hands its report back with.
+  if (record.toolEndsTurn === true) return 'finished';
   if (blocks.some((block) => block?.type === 'tool_result')) return 'activity';
   return record.isMeta === true || record.isCompactSummary === true ? 'note' : 'prompted';
 }
@@ -69,6 +72,40 @@ function usageOf(record: Json, message: Json, owner: TranscriptOwner, at: number
     cacheWrite: count(usage.cache_creation_input_tokens),
     cost: null,
   };
+}
+
+const taskStates: Record<string, TaskState | 'deleted'> = {
+  pending: 'open',
+  in_progress: 'working',
+  completed: 'done',
+  deleted: 'deleted',
+};
+
+/** The agents and tasks in a message: what its tool calls ask for, and what a tool's result says. */
+function findingsOf(record: Json, message: Json, at: number): Finding[] {
+  const found: Finding[] = [];
+  for (const block of Array.isArray(message.content) ? message.content.map(object) : []) {
+    const input = object(block?.input);
+    const taskId = text(input?.taskId);
+    if (block?.type === 'tool_use' && block.name === 'TaskUpdate' && taskId) {
+      const state = taskStates[text(input?.status) ?? ''] ?? null;
+      found.push({ type: 'task', at, id: taskId, title: text(input?.subject), state });
+    }
+  }
+  const result = object(record.toolUseResult);
+  // The result of `TaskCreate` carries the task, with the number it was given.
+  const task = object(result?.task);
+  const taskId = text(task?.id);
+  if (taskId && text(task?.subject)) {
+    found.push({ type: 'task', at, id: taskId, title: text(task?.subject), state: null });
+  }
+  // The result of `Agent`: launched in the background, or done.
+  const agentId = text(result?.agentId);
+  if (agentId && (result?.status === 'completed' || result?.status === 'async_launched')) {
+    const state = result.status === 'completed' ? 'ended' : 'working';
+    found.push({ type: 'agent', at, id: agentId, kind: text(result.agentType), state });
+  }
+  return found;
 }
 
 /**
@@ -99,6 +136,11 @@ export function readTranscriptLine(line: string, owner: TranscriptOwner): Transc
   } else {
     return null;
   }
+  const findings = findingsOf(record, message, at);
+  if (agentId) {
+    const state = kind === 'finished' ? 'ended' : 'working';
+    findings.push({ type: 'agent', at, id: agentId, kind: text(record.attributionAgent), state });
+  }
   // A subagent's own turns are not the session's: they only show that it is alive.
   if (agentId && kind !== 'activity') kind = 'note';
 
@@ -115,5 +157,6 @@ export function readTranscriptLine(line: string, owner: TranscriptOwner): Transc
       permissionMode: text(record.permissionMode),
     },
     usage,
+    findings,
   };
 }

@@ -159,4 +159,26 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (repo, kind, number)
   ) STRICT, WITHOUT ROWID;
   `,
+  // What is inside a session. 'deleted' tasks stay, so that an older record does not bring them back.
+  `
+  CREATE TABLE agents (
+    session_id       TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    id               TEXT NOT NULL,
+    kind             TEXT,
+    state            TEXT NOT NULL CHECK (state IN ('working', 'idle', 'ended')),
+    started_at       INTEGER NOT NULL,
+    last_activity_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, id)
+  ) STRICT, WITHOUT ROWID;
+
+  CREATE TABLE tasks (
+    session_id TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    id         TEXT NOT NULL,
+    title      TEXT,
+    state      TEXT NOT NULL CHECK (state IN ('open', 'working', 'done', 'deleted')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, id)
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];

@@ -161,5 +161,6 @@ test('what the console keeps of an event leaves the content behind', () => {
     detail: 'resume',
     model: 'm',
     pid: 42,
+    findings: [],
   });
 });

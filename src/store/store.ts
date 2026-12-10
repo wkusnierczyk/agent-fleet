@@ -2,17 +2,21 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname, sep } from 'node:path';
 import Database from 'better-sqlite3';
 import type {
+  Agent,
   FiledWorkspace,
+  Finding,
   InboxItem,
   LimitWindow,
   Project,
   RepoStatus,
   RepoWork,
+  Scope,
   Session,
   SessionEvent,
   SessionPatch,
   SessionSummary,
   SettableStatus,
+  Task,
   TranscriptPosition,
   UsageFilter,
   UsageGroup,
@@ -64,6 +68,10 @@ const usageKeys: Record<UsageGroup, string> = {
   model: 'u.model',
   day: "date(u.at / 1000, 'unixepoch', 'localtime')",
 };
+
+/** The SQL condition for a scope, over sessions `s` and their workspaces `w`. */
+const within = (scope: Scope): string =>
+  'sessionId' in scope ? 's.id = @sessionId' : 'w.project_id = @projectId';
 
 /** The console's SQLite file. The daemon is its only writer. */
 export class Store {
@@ -462,5 +470,57 @@ export class Store {
       )
       .all(JSON.stringify(repos))
       .map((row) => ({ ...row, labels: JSON.parse(row.labels) as string[], draft: row.draft === 1 }));
+  }
+
+  /** Records what was found inside a session. What is older than the record changes only what it lacks. */
+  addFinding(sessionId: string, finding: Finding): void {
+    this.#changed('sessions');
+    if (finding.type === 'agent') {
+      this.db
+        .prepare(
+          `INSERT INTO agents (session_id, id, kind, state, started_at, last_activity_at)
+           VALUES (@sessionId, @id, @kind, @state, @at, @at)
+           ON CONFLICT (session_id, id) DO UPDATE SET
+             kind = coalesce(kind, excluded.kind),
+             state = iif(@at >= last_activity_at, excluded.state, state),
+             started_at = min(started_at, @at),
+             last_activity_at = max(last_activity_at, @at)`,
+        )
+        .run({ sessionId, ...finding });
+    } else {
+      this.db
+        .prepare(
+          `INSERT INTO tasks (session_id, id, title, state, created_at, updated_at)
+           VALUES (@sessionId, @id, @title, coalesce(@state, 'open'), @at, @at)
+           ON CONFLICT (session_id, id) DO UPDATE SET
+             title = iif(@at >= updated_at, coalesce(@title, title), coalesce(title, @title)),
+             state = iif(@at >= updated_at, coalesce(@state, state), state),
+             created_at = min(created_at, @at),
+             updated_at = max(updated_at, @at)`,
+        )
+        .run({ sessionId, ...finding });
+    }
+  }
+
+  /** The agents of a session or project. Those of a session that has ended have too. */
+  agents(scope: Scope): Agent[] {
+    return this.db
+      .prepare<[Scope], Agent>(
+        `SELECT a.session_id AS sessionId, a.id, a.kind, iif(s.state = 'ended', 'ended', a.state) AS state,
+                a.started_at AS startedAt, a.last_activity_at AS lastActivityAt
+           FROM agents a JOIN sessions s ON s.id = a.session_id LEFT JOIN workspaces w ON w.path = s.workspace
+          WHERE ${within(scope)} ORDER BY a.started_at, a.id`,
+      )
+      .all(scope);
+  }
+
+  tasks(scope: Scope): Task[] {
+    return this.db
+      .prepare<[Scope], Task>(
+        `SELECT t.session_id AS sessionId, t.id, t.title, t.state, t.created_at AS createdAt, t.updated_at AS updatedAt
+           FROM tasks t JOIN sessions s ON s.id = t.session_id LEFT JOIN workspaces w ON w.path = s.workspace
+          WHERE ${within(scope)} AND t.state <> 'deleted' ORDER BY t.created_at, t.id`,
+      )
+      .all(scope);
   }
 }

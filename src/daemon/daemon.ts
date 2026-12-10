@@ -91,7 +91,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const takeHook = (event: HookEvent) =>
     store.transaction(() => {
       correlator.signal(hookSignal(event));
-      const { sessionId, at, name, detail } = event;
+      const { sessionId, at, name, detail, findings } = event;
+      for (const finding of findings) store.addFinding(sessionId, finding);
       store.addEvent({ sessionId, at, name, detail });
     });
   const takeUsage = (samples: UsageSample[]) =>
