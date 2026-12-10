@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LimitsProvider } from '../../core/limits.ts';
 import type { LimitReading, LimitWindow } from '../../model.ts';
+import { isUsualDirectory } from './directory.ts';
 
 type Json = Record<string, unknown>;
 const object = (value: unknown): Json | null =>
@@ -55,16 +56,25 @@ export class StatusLineLimits implements LimitsProvider {
   };
 }
 
-/** The access token of Claude Code's own sign-in, read when it is needed and kept nowhere. */
-async function accessToken(claudeDir: string, now: number): Promise<string | null> {
-  const fromKeychain = () =>
-    new Promise<string | null>((resolve) => {
-      const args = ['find-generic-password', '-s', 'Claude Code-credentials', '-w'];
-      execFile('security', args, { timeout: 10_000 }, (error, out) => resolve(error ? null : out));
-    });
+const fromKeychain = (): Promise<string | null> =>
+  new Promise((resolve) => {
+    const args = ['find-generic-password', '-s', 'Claude Code-credentials', '-w'];
+    execFile('security', args, { timeout: 10_000 }, (error, out) => resolve(error ? null : out));
+  });
+
+/**
+ * The access token of Claude Code's own sign-in, read when it is needed and kept nowhere. The Keychain
+ * entry is that of the usual directory. Another directory's sign-in is under a name that is not
+ * documented, so without a file of its own it counts as unknown: never ask with somebody else's.
+ */
+export async function accessToken(
+  claudeDir: string,
+  now: number,
+  keychain: () => Promise<string | null> = fromKeychain,
+): Promise<string | null> {
   const text =
     (await readFile(join(claudeDir, '.credentials.json'), 'utf8').catch(() => null)) ??
-    (process.platform === 'darwin' ? await fromKeychain() : null);
+    (isUsualDirectory(claudeDir) && process.platform === 'darwin' ? await keychain() : null);
   try {
     const { accessToken, expiresAt } = JSON.parse(text ?? '').claudeAiOauth;
     return typeof accessToken === 'string' && !(expiresAt < now) ? accessToken : null;
