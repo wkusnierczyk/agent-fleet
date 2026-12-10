@@ -13,17 +13,33 @@ interface Entry {
   status: string | null;
   waitingFor: string | null;
   statusAt: number;
+  remoteUrl: string | null;
 }
 
 function readEntry(path: string): Entry | null {
   try {
     const file = JSON.parse(readFileSync(path, 'utf8'));
-    const { pid, sessionId, cwd, status, waitingFor, statusUpdatedAt, updatedAt, startedAt } = file;
+    const {
+      pid,
+      sessionId,
+      cwd,
+      status,
+      waitingFor,
+      statusUpdatedAt,
+      updatedAt,
+      startedAt,
+      bridgeSessionId,
+    } = file;
     const statusAt = statusUpdatedAt ?? updatedAt ?? startedAt;
     if (!Number.isSafeInteger(pid) || typeof sessionId !== 'string' || typeof statusAt !== 'number')
       return null;
     const text = (value: unknown) => (typeof value === 'string' ? value : null);
-    return { pid, sessionId, cwd: text(cwd), status: text(status), waitingFor: text(waitingFor), statusAt };
+    const remote = /^session_[A-Za-z0-9]+$/.test(bridgeSessionId) ? bridgeSessionId : null;
+    return {
+      ...{ pid, sessionId, statusAt },
+      ...{ cwd: text(cwd), status: text(status), waitingFor: text(waitingFor) },
+      remoteUrl: remote && `https://claude.ai/code/${remote}`,
+    };
   } catch {
     return null;
   }
@@ -64,13 +80,15 @@ export class ProcessFiles {
       const last = this.#last.get(entry.pid);
       this.#last.set(entry.pid, entry);
       const same = last?.sessionId === entry.sessionId;
-      if (same && last.status === entry.status && last.statusAt === entry.statusAt) continue;
+      const unchanged = last?.status === entry.status && last.statusAt === entry.statusAt;
+      if (same && unchanged && last.remoteUrl === entry.remoteUrl) continue;
       this.#correlator.signal({
         sessionId: entry.sessionId,
         provider: 'claude',
         at: entry.statusAt,
         pid: entry.pid,
         cwd: entry.cwd,
+        remoteUrl: entry.remoteUrl,
         ...this.#classify(entry, same ? last : undefined),
       });
     }

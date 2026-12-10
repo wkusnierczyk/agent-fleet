@@ -23,6 +23,8 @@ export interface Session {
   model: string | null;
   permissionMode: string | null;
   pid: number | null;
+  /** Its Remote Control page, while that is on. */
+  remoteUrl: string | null;
   startedAt: number;
   lastActivityAt: number;
   endedAt: number | null;
@@ -60,6 +62,8 @@ export interface UsageSample extends TokenCounts {
 }
 
 export interface SessionSummary extends Session {
+  /** The project its workspace belongs to; null while that is in the inbox. */
+  projectId: number | null;
   tokens: TokenCounts;
 }
 
@@ -293,3 +297,7 @@ export interface ProjectCard extends Omit<Project, 'status'> {
   /** Why its issues and pull requests may be out of date. */
   workError: string | null;
 }
+
+/** The kinds of record a client may hold a copy of; the event stream names those that changed. */
+export const topics = ['sessions', 'projects', 'usage', 'limits', 'work'] as const;
+export type Topic = (typeof topics)[number];

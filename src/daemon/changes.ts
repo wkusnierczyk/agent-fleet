@@ -1,6 +1,4 @@
-/** The kinds of record a client may hold a copy of. */
-export const topics = ['sessions', 'projects', 'usage', 'limits', 'work'] as const;
-export type Topic = (typeof topics)[number];
+import type { Topic } from '../model.ts';
 
 /**
  * Tells the clients which records changed, so that they ask for them again. Changes close together are

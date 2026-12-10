@@ -125,3 +125,15 @@ describe('the event stream', () => {
     await next;
   });
 });
+
+test('the pages are served with a policy that keeps other scripts out, and hold no data', async () => {
+  const daemon = await testDaemon();
+  const page = await fetch(daemon.url);
+  expect(page.status).toBe(200);
+  expect(page.headers.get('content-security-policy')).toMatch(/default-src 'self'.*frame-ancestors 'none'/);
+  const html = await page.text();
+  expect(html).not.toMatch(/<script(?![^>]*\ssrc=)/); // no inline script, which the policy would stop
+  const script = /src="(\/assets\/[^"]+)"/.exec(html)?.[1];
+  expect((await fetch(daemon.url + script)).headers.get('content-type')).toContain('javascript');
+  expect((await fetch(`${daemon.url}/../package.json`)).status).toBe(404);
+});

@@ -1,26 +1,6 @@
 import { homedir } from 'node:os';
+import { sessionState, shortAge, shortCount } from '../format.ts';
 import type { SessionSummary } from '../model.ts';
-
-/** A count in three figures or so: 950, 12.3k, 4.56M. */
-export function shortCount(count: number): string {
-  for (const [size, unit] of [
-    [1e9, 'G'],
-    [1e6, 'M'],
-    [1e3, 'k'],
-  ] as const) {
-    // Rounding can carry over into the next unit: 999,999 is 1.00M, not 1000k.
-    if (count >= size * 0.9995) return `${(count / size).toPrecision(3)}${unit}`;
-  }
-  return String(count);
-}
-
-export function shortAge(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`;
-  return `${Math.floor(seconds / 86_400)}d`;
-}
 
 export function shortPath(path: string, home = homedir()): string {
   return path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
@@ -42,16 +22,6 @@ export function table(head: string[], rows: string[][], right: number[] = []): s
         .trimEnd(),
     )
     .join('\n');
-}
-
-const waits: Record<string, string> = {
-  idle_prompt: 'waiting: your turn',
-  permission_prompt: 'waiting: permission',
-  question: 'waiting: question',
-};
-
-export function sessionState({ state, waitingFor }: SessionSummary): string {
-  return state === 'waiting' ? (waits[waitingFor ?? ''] ?? `waiting: ${waitingFor}`) : state;
 }
 
 export function sessionTable(sessions: SessionSummary[], now: number): string {

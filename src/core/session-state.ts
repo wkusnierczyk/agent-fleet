@@ -34,6 +34,8 @@ export interface Signal {
   permissionMode?: string | null;
   model?: string | null;
   pid?: number | null;
+  /** Null says that there is none, and left out that nothing is known. */
+  remoteUrl?: string | null;
 }
 
 /** A wait for the next prompt. Every other wait is a question on screen, where a keystroke is an answer. */
@@ -128,6 +130,7 @@ export function createSession(signal: Signal): Session {
     model: signal.agentId ? null : (signal.model ?? null),
     permissionMode: signal.permissionMode ?? null,
     pid: signal.pid ?? null,
+    remoteUrl: signal.remoteUrl ?? null,
     startedAt: signal.at,
     lastActivityAt: signal.at,
     endedAt: ended ? signal.at : null,
@@ -149,6 +152,8 @@ export function applySignal(session: Session, signal: Signal): SessionPatch {
     if (value == null || value === session[key] || (outdated && session[key] !== null)) continue;
     Object.assign(patch, { [key]: value });
   }
+  if (signal.remoteUrl !== undefined && signal.remoteUrl !== session.remoteUrl)
+    patch.remoteUrl = signal.remoteUrl;
   if (signal.at < session.startedAt) patch.startedAt = signal.at;
   if (signal.cwd && !signal.agentId && (session.startCwd === null || signal.at < session.startedAt)) {
     patch.startCwd = signal.cwd;

@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Argument, Command, Option } from 'commander';
 import { findWorkspace } from '../core/workspaces.ts';
+import { shortAge, shortCount } from '../format.ts';
 import {
   type InboxItem,
   type Project,
@@ -12,7 +13,7 @@ import {
 } from '../model.ts';
 import { fleetHome } from '../paths.ts';
 import { CliError, Client } from './client.ts';
-import { shortAge, shortCount, shortPath, table } from './format.ts';
+import { shortPath, table } from './format.ts';
 
 const connect = () => new Client(fleetHome());
 
