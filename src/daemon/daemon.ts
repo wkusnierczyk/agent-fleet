@@ -9,6 +9,7 @@ import { ITerm2 } from '../control/iterm2.ts';
 import { KeyDriver } from '../control/keys.ts';
 import { ProcessTable } from '../control/process-table.ts';
 import { type Run, run } from '../control/run.ts';
+import { StopDriver } from '../control/stop.ts';
 import { Tmux } from '../control/tmux.ts';
 import { Correlator } from '../core/correlator.ts';
 import { Limits } from '../core/limits.ts';
@@ -145,6 +146,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       hook: replies,
       tmux: new KeyDriver(new Tmux(commands), live),
       iterm2: new KeyDriver(new ITerm2(commands), live),
+      signal: new StopDriver({ run: commands }),
     },
   });
   const onHook = options.process ?? takeHook;
