@@ -16,6 +16,8 @@ import type { Signal } from './session-state.ts';
 export interface ProviderAdapter {
   /** The name in the store and in addresses, such as `/hooks/<name>`. */
   readonly name: string;
+  /** The variable that moves the program's directory. */
+  readonly directoryVariable: string;
   /** Where the program keeps its things, unless told otherwise. */
   defaultDirectory(env?: NodeJS.ProcessEnv): string;
   /** Follows the sessions of one account. */

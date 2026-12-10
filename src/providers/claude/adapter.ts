@@ -17,6 +17,7 @@ import { claudeTranscripts } from './transcript.ts';
 /** Claude Code. `start` stands in for the Agent SDK in tests. */
 export const claudeProvider = ({ start }: { start?: StartQuery } = {}): ProviderAdapter => ({
   name: 'claude',
+  directoryVariable: 'CLAUDE_CONFIG_DIR',
   defaultDirectory: claudeConfigDir,
   screen: { showsQuestion, promptText },
   commands: claudeCommands,

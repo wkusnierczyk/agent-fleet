@@ -10,6 +10,7 @@ import { geminiChats } from './chat.ts';
  */
 export const geminiProvider = (): ProviderAdapter => ({
   name: 'gemini',
+  directoryVariable: 'GEMINI_CLI_HOME',
   // The variable names the directory that `.gemini` is in.
   defaultDirectory: (env = process.env) => join(env.GEMINI_CLI_HOME || homedir(), '.gemini'),
 
