@@ -37,6 +37,13 @@ describe('what a status line saved', () => {
     });
   });
 
+  test('may have times that are no whole numbers', () => {
+    const saved = { five_hour: { used_percentage: 1, resets_at: 100.0005 }, seen_at: 50.1239 };
+    const reading = readRateLimits(saved);
+    expect(Number.isInteger(reading?.at)).toBe(true);
+    expect(Number.isInteger(reading?.windows[0]?.resetsAt)).toBe(true);
+  });
+
   test.each([
     null,
     3,
@@ -198,6 +205,20 @@ describe('the status', () => {
     expect(store.limitReadings(1, { name: 'five_hour', used, resetsAt }, 0)).toHaveLength(1);
     // After the reset nothing is known until somebody says.
     expect(limits.status(resetsAt).windows).toEqual([]);
+  });
+
+  test('that comes after its account was removed is dropped', async () => {
+    const store = new Store(':memory:');
+    const own = account(store);
+    let answer: (reading: LimitReading) => void = () => {};
+    const read = () =>
+      new Promise<LimitReading>((resolve) => {
+        answer = resolve;
+      });
+    const polled = new Limits(store, own, [{ source: 'slow', read }]).poll(now);
+    store.removeAccount(own.id);
+    answer({ at: now, windows: [{ name: 'five_hour', used: 1, resetsAt: null }] });
+    await expect(polled).resolves.toBeUndefined();
   });
 
   test('is unknown when nobody says', async () => {

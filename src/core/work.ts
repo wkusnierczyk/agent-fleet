@@ -7,6 +7,8 @@ export interface TrackerProvider {
   has(repo: string): boolean;
   /** The repository's open work; null when it is as it was the last time. Throws `TrackerError`. */
   list(repo: string, now: number): Promise<RepoWork | null>;
+  /** Nothing is known of the repository any more, so the next answer has to be whole. */
+  forget?(repo: string): void;
 }
 
 export class TrackerError extends Error {
@@ -66,7 +68,11 @@ export class WorkPoller {
 
   async poll(now: number): Promise<void> {
     const repos = new Set(this.#store.filedRepos());
-    for (const { repo } of this.#store.trackedRepos()) if (!repos.has(repo)) this.#store.forgetWork(repo);
+    for (const { repo } of this.#store.trackedRepos()) {
+      if (repos.has(repo)) continue;
+      this.#store.forgetWork(repo);
+      for (const tracker of this.#trackers) tracker.forget?.(repo);
+    }
     for (const repo of repos) {
       const tracker = this.#trackers.find((each) => each.has(repo));
       if (!tracker || (this.#retryAt.get(tracker) ?? 0) > now) continue;

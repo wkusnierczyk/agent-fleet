@@ -1,7 +1,9 @@
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, test, vi } from 'vitest';
+import { Correlator } from '../src/core/correlator.ts';
 import type { ManagedStatus } from '../src/model.ts';
-import { findClaude, type StartQuery } from '../src/providers/claude/managed.ts';
+import { findClaude, ManagedSessions, type StartQuery } from '../src/providers/claude/managed.ts';
+import { Store } from '../src/store/store.ts';
 import { fleet } from './support/cli.ts';
 import { call, temporaryDirectory, testDaemon, testOptions } from './support/daemon.ts';
 
@@ -223,6 +225,26 @@ test('a session that breaks has ended, and is told of', async () => {
 });
 
 describe('a launch', () => {
+  test('starts a session once, however often it is asked for at once', async () => {
+    const started: string[] = [];
+    const correlator = new Correlator(new Store(':memory:'), () => false);
+    const start: StartQuery = ({ prompt, options }) => {
+      started.push(String(options.resume));
+      return new FakeQuery(prompt, options) as unknown as Query;
+    };
+    const sessions = new ManagedSessions({ correlator, start });
+    const request = {
+      cwd: '/',
+      prompt: 'x',
+      permissionMode: 'default',
+      resume: crypto.randomUUID(),
+    } as const;
+    const results = await Promise.allSettled([sessions.launch(request), sessions.launch(request)]);
+    expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
+    expect(started).toHaveLength(1);
+    await sessions.stop();
+  });
+
   test('goes on with a session that has ended, and not with one that runs', async () => {
     const { start, launch } = await setup();
     const first = await start();

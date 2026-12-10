@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 import type { Options, PermissionResult, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverResult } from '../../control/dispatcher.ts';
 import type { SignalSink } from '../../core/correlator.ts';
-import type { ManagedDriver } from '../../core/provider.ts';
+import { LaunchError, type ManagedDriver } from '../../core/provider.ts';
 import type { Signal } from '../../core/session-state.ts';
 import type { LaunchRequest, ManagedStatus, Operation, PendingQuestion, Session } from '../../model.ts';
 import { directoryEnv } from './directory.ts';
@@ -125,6 +125,8 @@ export class ManagedSessions implements ManagedDriver {
   readonly #start: StartQuery | undefined;
   readonly #now: () => number;
   readonly #sessions = new Map<string, Managed>();
+  /** Those that are being started. */
+  readonly #starting = new Set<string>();
 
   constructor({ correlator, log = () => {}, claudeDir, start, now = Date.now }: ManagedOptions) {
     this.#correlator = correlator;
@@ -137,9 +139,19 @@ export class ManagedSessions implements ManagedDriver {
   readonly has = (sessionId: string): boolean => this.#sessions.has(sessionId);
 
   /** Starts a session, or takes up one that has ended. Resolves to its id. */
-  async launch({ cwd, prompt, model, permissionMode, resume }: LaunchRequest): Promise<string> {
-    const id = resume ?? randomUUID();
-    if (this.has(id)) throw new Error('This session is running already.');
+  async launch(request: LaunchRequest): Promise<string> {
+    const id = request.resume ?? randomUUID();
+    if (this.has(id) || this.#starting.has(id)) throw new LaunchError('the session is running already');
+    this.#starting.add(id);
+    try {
+      await this.#launch(id, request);
+      return id;
+    } finally {
+      this.#starting.delete(id);
+    }
+  }
+
+  async #launch(id: string, { cwd, prompt, model, permissionMode, resume }: LaunchRequest): Promise<void> {
     const start = this.#start ?? (await startQuery());
     const inbox = new Inbox();
     const questions: Managed['questions'] = new Map();
@@ -181,7 +193,6 @@ export class ManagedSessions implements ManagedDriver {
     managed.ended = this.#follow(id, managed);
     inbox.add(prompt);
     this.#signal(id, 'prompted');
-    return id;
   }
 
   #signal(sessionId: string, kind: Signal['kind'], reason: string | null = null): void {

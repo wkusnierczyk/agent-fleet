@@ -113,6 +113,14 @@ describe('asking GitHub', () => {
     expect(await github.list(repo, 2 * minute)).toBeNull();
   });
 
+  test('asks for the whole of a repository that was forgotten in between', async () => {
+    const { github } = setup();
+    await github.list(repo, 0);
+    expect(await github.list(repo, minute)).toBeNull();
+    github.forget?.(repo);
+    expect(await github.list(repo, 2 * minute)).not.toBeNull();
+  });
+
   test('is only for GitHub’s repositories', () => {
     const { github } = setup();
     expect(
@@ -190,8 +198,9 @@ describe('the poller', () => {
     store.fileRepo(repo, id);
     store.fileRepo('/a/directory', id);
     const list = vi.fn<TrackerProvider['list']>();
-    const tracker = { has: (key: string) => key.startsWith('github.com/'), list };
-    return { store, id, list, poller: new WorkPoller(store, [tracker]) };
+    const forget = vi.fn();
+    const tracker = { has: (key: string) => key.startsWith('github.com/'), list, forget };
+    return { store, id, list, forget, poller: new WorkPoller(store, [tracker]) };
   }
 
   test('keeps the last items through a failure, and says so', async () => {
@@ -220,7 +229,7 @@ describe('the poller', () => {
   });
 
   test('asks only for filed repositories, and forgets one taken away', async () => {
-    const { store, list, poller } = setup();
+    const { store, list, forget, poller } = setup();
     list.mockResolvedValue(work(item(1)));
     await poller.poll(1000);
     expect(list.mock.calls.map(([key]) => key)).toEqual([repo]);
@@ -229,6 +238,7 @@ describe('the poller', () => {
     expect(list).toHaveBeenCalledTimes(1);
     expect(store.trackedRepos()).toEqual([]);
     expect(store.workItems([repo])).toEqual([]);
+    expect(forget).toHaveBeenCalledWith(repo);
   });
 });
 
