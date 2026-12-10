@@ -20,6 +20,7 @@ import { configCommand } from './config.ts';
 import { controlCommands } from './control.ts';
 import { sessionTable } from './format.ts';
 import { limitsCommand } from './limits.ts';
+import { menuBarCommand } from './menubar.ts';
 import { portNumber } from './port.ts';
 import { projectsCommand } from './projects.ts';
 import { usageCommand } from './usage.ts';
@@ -138,6 +139,7 @@ export function createProgram(): Command {
   for (const command of controlCommands()) program.addCommand(command);
   program.addCommand(usageCommand());
   program.addCommand(limitsCommand());
+  program.addCommand(menuBarCommand());
   program.addCommand(configCommand());
   program.addCommand(projectsCommand());
   program.addCommand(accountsCommand(providers.map(({ name }) => name)));
