@@ -46,15 +46,49 @@ describe('an interrupt', () => {
   test.each([
     ['PreToolUse', { ...stopped, hookSpecificOutput: denied }],
     ['PostToolBatch', stopped],
-  ])('ends the turn at the next %s, once', async (name, body) => {
+  ])('ends the turn at the next %s, and not the one after', async (name, body) => {
     const { dispatcher, on, log } = setup();
     expect(await dispatcher.send('interrupt', 's1')).toMatchObject({ mechanism: 'hook', outcome: 'pending' });
     expect(on(name)).toEqual({ body, halted: true });
     expect(log()).toEqual([['done', null]]);
-    expect(on(name)).toEqual({ body: {}, halted: false });
+    on('UserPromptSubmit', {}, 1500);
+    expect(on(name, {}, 1600)).toEqual({ body: {}, halted: false });
   });
 
-  test.each(['UserPromptSubmit', 'Notification', 'SubagentStop', 'TaskCreated', 'SessionStart'])(
+  test('denies every call that was made at once, or the others would run', async () => {
+    const { replies, dispatcher, on } = setup();
+    await dispatcher.send('interrupt', 's1');
+    for (const now of [1001, 1002, 1500]) {
+      expect(on('PreToolUse', {}, now)).toEqual({
+        body: { ...stopped, hookSpecificOutput: denied },
+        halted: true,
+      });
+    }
+    expect(on('PreToolUse', agent, 1600).body).toEqual({}); // a background agent is not of this turn
+    expect(on('PreToolUse', { session_id: 's2' }, 1600).body).toEqual({});
+    replies.sweep(7000);
+    expect(on('PreToolUse', {}, 7001).body).toEqual({}); // and no longer than the turn can last
+  });
+
+  test('that was overtaken by Escape and a new prompt does not end the new turn', async () => {
+    const { dispatcher, on, log } = setup();
+    await dispatcher.send('interrupt', 's1');
+    on('UserPromptSubmit', {}, 1500);
+    expect(on('PreToolUse', {}, 1600)).toEqual({ body: {}, halted: false });
+    expect(log()).toEqual([['done', expect.stringMatching(/by itself/)]]);
+  });
+
+  test('asked for twice ends one turn', async () => {
+    const { dispatcher, on, log } = setup();
+    await dispatcher.send('interrupt', 's1');
+    await dispatcher.send('interrupt', 's1');
+    expect(on('PostToolBatch').halted).toBe(true);
+    expect(log().map(([outcome]) => outcome)).toEqual(['done', 'done']);
+    on('UserPromptSubmit', {}, 1500);
+    expect(on('PreToolUse', {}, 1600).halted).toBe(false);
+  });
+
+  test.each(['Notification', 'SubagentStop', 'TaskCreated', 'CwdChanged'])(
     'is not answered at %s',
     async (name) => {
       const { dispatcher, on, log } = setup();
@@ -142,6 +176,16 @@ describe('a stop', () => {
     expect(signalled).toEqual([]);
     expect(on('PostToolBatch').halted).toBe(true);
     expect(await done).toMatchObject({ mechanism: 'signal', outcome: 'done' });
+    expect(signalled).toEqual(['s1']);
+  });
+
+  test('stands when a new turn begins meanwhile', async () => {
+    const { dispatcher, signalled, on } = setup();
+    const done = dispatcher.send('stop', 's1');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    on('UserPromptSubmit', {}, 1500);
+    expect(on('PreToolUse', {}, 1600).halted).toBe(true);
+    expect(await done).toMatchObject({ outcome: 'done' });
     expect(signalled).toEqual(['s1']);
   });
 
