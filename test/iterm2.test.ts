@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { Dispatcher, type Driver } from '../src/control/dispatcher.ts';
 import { ITerm2 } from '../src/control/iterm2.ts';
@@ -84,12 +85,12 @@ test.each([
   },
 );
 
-describe.runIf(process.platform === 'darwin')('on macOS', () => {
-  test('the script compiles', async () => {
+// The compiler knows iTerm2's words only where iTerm2 is installed, which it is not on GitHub's machines.
+describe.runIf(existsSync('/Applications/iTerm.app'))('with iTerm2 installed', () => {
+  test.each(['screen', 'reveal'] as const)('the script for %s compiles', async (name) => {
     const { iterm, calls } = setup();
-    await iterm.screen(inTab);
+    await iterm[name](inTab);
     const { code, err } = await run('osacompile', ['-o', '/dev/null', '-'], calls[0]?.input);
-    // Without iTerm2 installed its words are not known, which is no fault of the script.
-    if (code !== 0) expect(err).toMatch(/iTerm2/);
+    expect([code, err]).toEqual([0, '']);
   });
 });
