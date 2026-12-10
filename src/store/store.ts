@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname, sep } from 'node:path';
 import Database from 'better-sqlite3';
 import type {
+  Action,
   Agent,
   Artifact,
   FiledWorkspace,
@@ -557,5 +558,45 @@ export class Store {
           WHERE ${within(scope)} ORDER BY a.last_at DESC, a.link LIMIT 2000`,
       )
       .all(scope);
+  }
+
+  /** Whether the session's hooks report here. */
+  hasHooks(sessionId: string): boolean {
+    return (
+      this.db.prepare('SELECT 1 FROM session_events WHERE session_id = ? LIMIT 1').get(sessionId) !==
+      undefined
+    );
+  }
+
+  addAction(action: Omit<Action, 'id'>): Action {
+    this.#changed('sessions');
+    const { lastInsertRowid } = this.db
+      .prepare(
+        `INSERT INTO actions (session_id, operation, mechanism, outcome, reason, requested_at, finished_at)
+         VALUES (@sessionId, @operation, @mechanism, @outcome, @reason, @requestedAt, @finishedAt)`,
+      )
+      .run(action);
+    return { id: Number(lastInsertRowid), ...action };
+  }
+
+  updateAction(action: Action): void {
+    this.#changed('sessions');
+    this.db
+      .prepare(
+        'UPDATE actions SET mechanism = @mechanism, outcome = @outcome, reason = @reason, finished_at = @finishedAt WHERE id = @id',
+      )
+      .run(action);
+  }
+
+  /** The log, the latest first. */
+  actions(scope?: Scope): Action[] {
+    return this.db
+      .prepare<[Record<string, unknown>], Action>(
+        `SELECT a.id, a.session_id AS sessionId, a.operation, a.mechanism, a.outcome, a.reason,
+                a.requested_at AS requestedAt, a.finished_at AS finishedAt
+           FROM actions a JOIN sessions s ON s.id = a.session_id LEFT JOIN workspaces w ON w.path = s.workspace
+          WHERE ${scope ? within(scope) : 'TRUE'} ORDER BY a.id DESC LIMIT 500`,
+      )
+      .all({ ...scope });
   }
 }

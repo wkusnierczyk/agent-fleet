@@ -312,3 +312,26 @@ export interface ProjectCard extends Omit<Project, 'status'> {
 /** The kinds of record a client may hold a copy of; the event stream names those that changed. */
 export const topics = ['sessions', 'projects', 'usage', 'limits', 'work'] as const;
 export type Topic = (typeof topics)[number];
+
+export const operations = ['interrupt', 'stop', 'message'] as const;
+/** What can be asked of a session: to end its turn, to end altogether, or to take a message. */
+export type Operation = (typeof operations)[number];
+
+/** How it is done: in the reply to a hook, with keys in its terminal, or with a signal to its process. */
+export type Mechanism = 'hook' | 'tmux' | 'iterm2' | 'signal';
+
+/** What would be done, the first way first, or why nothing can be. */
+export type ControlPlan = { mechanisms: Mechanism[] } | { refused: string };
+
+/** An entry of the log of everything the console did to a session, or would not do. */
+export interface Action {
+  id: number;
+  sessionId: string;
+  operation: Operation;
+  mechanism: Mechanism | null;
+  /** `pending` is waiting for the session's next tool call. */
+  outcome: 'pending' | 'done' | 'refused' | 'failed';
+  reason: string | null;
+  requestedAt: number;
+  finishedAt: number | null;
+}

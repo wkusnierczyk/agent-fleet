@@ -201,4 +201,18 @@ export const migrations: readonly string[] = [
   ALTER TABLE sessions ADD COLUMN surface TEXT CHECK (surface IN ('tmux', 'iterm2', 'terminal'));
   ALTER TABLE sessions ADD COLUMN pane TEXT;
   `,
+  // Everything done to a session. The text of a message is not kept.
+  `
+  CREATE TABLE actions (
+    id           INTEGER PRIMARY KEY,
+    session_id   TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    operation    TEXT NOT NULL CHECK (operation IN ('interrupt', 'stop', 'message')),
+    mechanism    TEXT,
+    outcome      TEXT NOT NULL CHECK (outcome IN ('pending', 'done', 'refused', 'failed')),
+    reason       TEXT,
+    requested_at INTEGER NOT NULL,
+    finished_at  INTEGER
+  ) STRICT;
+  CREATE INDEX actions_by_session ON actions (session_id, requested_at);
+  `,
 ];

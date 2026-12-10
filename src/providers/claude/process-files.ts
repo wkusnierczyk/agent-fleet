@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { LiveStatus } from '../../control/plan.ts';
 import { type Correlator, processExists } from '../../core/correlator.ts';
 import type { Signal } from '../../core/session-state.ts';
 
@@ -63,6 +64,18 @@ export class ProcessFiles {
     this.#correlator = correlator;
     this.#exists = exists;
   }
+
+  /**
+   * What the session's process says of itself this moment; null when it has no file, or says something
+   * unfamiliar. Reports it like any other poll.
+   */
+  readonly live = (sessionId: string): LiveStatus | null => {
+    this.poll();
+    const entry = [...this.#last.values()].find((each) => each.sessionId === sessionId);
+    return entry?.status === 'busy' || entry?.status === 'idle' || entry?.status === 'waiting'
+      ? entry.status
+      : null;
+  };
 
   /** Reads the files and reports what changed since the last time. */
   poll(): void {

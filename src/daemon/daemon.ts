@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { readConfig } from '../config.ts';
+import { Dispatcher } from '../control/dispatcher.ts';
 import { ProcessTable } from '../control/process-table.ts';
 import { type Run, run } from '../control/run.ts';
 import { Correlator } from '../core/correlator.ts';
@@ -123,8 +124,23 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         ]
       : [],
   );
+  const { claudeDir } = options;
+  const processes = claudeDir
+    ? new ProcessFiles(join(claudeDir, 'sessions'), correlator, options.processExists)
+    : null;
+  const dispatcher = new Dispatcher({ store, drivers: {}, live: (id) => processes?.live(id) ?? null });
   const onHook = options.process ?? takeHook;
-  const app = createApp({ token, hookToken, store, limits, changes, queue, onHook, onUsage: takeUsage });
+  const app = createApp({
+    token,
+    hookToken,
+    store,
+    limits,
+    dispatcher,
+    changes,
+    queue,
+    onHook,
+    onUsage: takeUsage,
+  });
 
   const server = serve({ fetch: app.fetch, port, hostname: host });
   try {
@@ -143,10 +159,6 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   writeFileSync(endpointPath(home), `${JSON.stringify(endpoint)}\n`, { mode: 0o600 });
   log(`listening on ${url}`);
 
-  const { claudeDir } = options;
-  const processes = claudeDir
-    ? new ProcessFiles(join(claudeDir, 'sessions'), correlator, options.processExists)
-    : null;
   const transcripts = claudeDir
     ? new TranscriptWatcher({ store, correlator, log, root: join(claudeDir, 'projects') })
     : null;
@@ -213,6 +225,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
         if ('closeAllConnections' in server) server.closeAllConnections();
       });
       await queue.drained();
+      await dispatcher.settled();
       await workspaces.stop();
       if (readEndpoint(home)?.url === url) rmSync(endpointPath(home), { force: true });
       store.close();
