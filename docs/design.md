@@ -391,6 +391,13 @@ What was found while building, release by release. The text above is the draft a
 - **Gemini CLI is read too**, see [what can be had of it](providers/gemini.md). Its limits are in memory alone.
 - **An account's sign-in is never used for another.** Where a directory's own cannot be found, its limits are unknown.
 
+### 0.6.0
+
+- **The phone can only look**, unless the user lets it do more, and it has a sign-in of its own. Being in the tailnet is not enough.
+- **The tailnet's address range is not proof of Tailscale**: some internet providers use it too. The interface has to fit as well.
+- **No menu bar app.** `fleet menubar` prints for SwiftBar and xbar. Whether there should be an app is still open.
+- **A question answered within five seconds is not notified of.** The user is right there.
+
 ## Sources
 
 - [Claude Code hooks reference](https://code.claude.com/docs/en/hooks)
