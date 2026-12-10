@@ -261,4 +261,8 @@ export const migrations: readonly string[] = [
     at   INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID;
   `,
+  // Whether a parked session has been seen to end; only then does its running mean that it was resumed.
+  `
+  ALTER TABLE parked_sessions ADD COLUMN ended INTEGER NOT NULL DEFAULT 0 CHECK (ended IN (0, 1));
+  `,
 ];
