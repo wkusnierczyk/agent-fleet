@@ -3,6 +3,7 @@ import { dirname, sep } from 'node:path';
 import Database from 'better-sqlite3';
 import type {
   Agent,
+  Artifact,
   FiledWorkspace,
   Finding,
   InboxItem,
@@ -487,6 +488,14 @@ export class Store {
              last_activity_at = max(last_activity_at, @at)`,
         )
         .run({ sessionId, ...finding });
+    } else if (finding.type === 'artifact') {
+      this.db
+        .prepare(
+          `INSERT INTO artifacts (session_id, kind, link, first_at, last_at) VALUES (@sessionId, @kind, @link, @at, @at)
+           ON CONFLICT (session_id, kind, link) DO UPDATE SET
+             first_at = min(first_at, @at), last_at = max(last_at, @at)`,
+        )
+        .run({ sessionId, ...finding });
     } else {
       this.db
         .prepare(
@@ -520,6 +529,17 @@ export class Store {
         `SELECT t.session_id AS sessionId, t.id, t.title, t.state, t.created_at AS createdAt, t.updated_at AS updatedAt
            FROM tasks t JOIN sessions s ON s.id = t.session_id LEFT JOIN workspaces w ON w.path = s.workspace
           WHERE ${within(scope)} AND t.state <> 'deleted' ORDER BY t.created_at, t.id`,
+      )
+      .all(scope);
+  }
+
+  /** The most recent first. */
+  artifacts(scope: Scope): Artifact[] {
+    return this.db
+      .prepare<[Scope], Artifact>(
+        `SELECT a.session_id AS sessionId, a.kind, a.link, a.first_at AS firstAt, a.last_at AS lastAt
+           FROM artifacts a JOIN sessions s ON s.id = a.session_id LEFT JOIN workspaces w ON w.path = s.workspace
+          WHERE ${within(scope)} ORDER BY a.last_at DESC, a.link LIMIT 2000`,
       )
       .all(scope);
   }

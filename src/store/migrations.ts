@@ -181,4 +181,14 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (session_id, id)
   ) STRICT, WITHOUT ROWID;
   `,
+  `
+  CREATE TABLE artifacts (
+    session_id TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL CHECK (kind IN ('file', 'plan', 'pr', 'page')),
+    link       TEXT NOT NULL,
+    first_at   INTEGER NOT NULL,
+    last_at    INTEGER NOT NULL,
+    PRIMARY KEY (session_id, kind, link)
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];

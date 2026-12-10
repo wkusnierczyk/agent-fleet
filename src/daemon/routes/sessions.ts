@@ -21,5 +21,6 @@ export function sessionRoutes(store: Store): Hono {
   app.get('/sessions', (c) => c.json(store.sessions({ ended: c.req.query('ended') === '1' })));
   app.get('/agents', (c) => c.json(store.agents(scopeOf(c))));
   app.get('/tasks', (c) => c.json(store.tasks(scopeOf(c))));
+  app.get('/artifacts', (c) => c.json(store.artifacts(scopeOf(c))));
   return app;
 }
