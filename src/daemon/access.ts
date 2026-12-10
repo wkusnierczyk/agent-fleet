@@ -47,12 +47,19 @@ class BrowserSignIn {
     return c.redirect('/');
   }
 
-  /** Why a request may not use the API; null when it may. */
-  refuses(c: Context, url: URL): { status: 401 | 403; error: string } | null {
+  /**
+   * Why a request may not use the API; null when it may. Browsers say where a request comes from with
+   * `Sec-Fetch-Site`, but only to an origin they trust, which plain HTTP to another machine is not.
+   * There a read can come without a word on it. `untrusted` lets that pass: a page from elsewhere
+   * cannot read the answer, does not get the cookie sent along, and a read changes nothing.
+   */
+  refuses(c: Context, url: URL, untrusted = false): { status: 401 | 403; error: string } | null {
     if (!sameSecret(getCookie(c, cookieName) ?? '', this.#cookie))
       return { status: 401, error: 'unauthorised' };
     const site = c.req.header('sec-fetch-site');
     const origin = c.req.header('origin');
+    const read = c.req.method === 'GET' || c.req.method === 'HEAD';
+    if (untrusted && read && site === undefined && origin === undefined) return null;
     const own = site === 'same-origin' || (site === undefined && origin === url.origin);
     const foreign = origin !== undefined && origin !== url.origin;
     return own && !foreign ? null : { status: 403, error: 'not from the console’s own pages' };
@@ -153,7 +160,7 @@ export class RemoteAccess {
     if (path.startsWith('/hooks/') || path.startsWith('/otlp/')) return c.json({ error: 'not here' }, 403);
     const reading = method === 'GET' || method === 'HEAD';
     if (!path.startsWith('/api/')) return reading ? next() : c.json({ error: 'not here' }, 403);
-    const refused = this.#browser.refuses(c, url);
+    const refused = this.#browser.refuses(c, url, true);
     if (refused) return c.json({ error: refused.error }, refused.status);
     if (reading) return next();
     if (!this.#options.controls()) {
