@@ -1,6 +1,6 @@
 # agent-fleet
 
-One console over every coding-agent project you run. It shows each project's status, sessions, tasks, issues, pull requests, artifacts and live token use against the plan's limits. Controls to interrupt, stop, park and resume sessions come next, then several subscriptions and providers.
+One console over every coding-agent project you run. It shows each project's status, sessions, tasks, issues, pull requests, artifacts and live token use against the plan's limits. It can interrupt and stop sessions, send them messages, and park and resume a whole project. Several subscriptions and providers come next.
 
 It finds sessions by itself. Nothing has to be started from it.
 
@@ -31,6 +31,9 @@ Where your sessions ran shows up in the inbox. Make projects of those places, an
 | `fleet open` | Opens the console, signed in. `--print` gives the link, which works once |
 | `fleet sessions` | Lists sessions with state and tokens. `--watch`, `--all`, `--json` |
 | `fleet projects` | Lists projects. `add`, `inbox`, `file`, `unfile`, `set`, `work`, `remove` |
+| `fleet interrupt`, `stop`, `send` | Ends a session's turn, ends the session, sends it a message. Takes the first characters of its id |
+| `fleet park`, `resume` | Stops a project's sessions, and takes them up again |
+| `fleet log` | Everything that was done to sessions from here |
 | `fleet usage` | Tokens by project. `--by session`, `agent`, `model`, `day`…, `--days 7` |
 | `fleet limits` | How much of the plan's windows is used |
 | `fleet status` | Whether the daemon runs, and what it has seen |
@@ -38,7 +41,13 @@ Where your sessions ran shows up in the inbox. Make projects of those places, an
 | `fleet statusline` | For Claude Code's status line: saves the plan's limits. See below |
 | `fleet config` | Shows the settings, or changes one |
 
-The daemon works without the hooks, from Claude Code's transcripts and process files. The hooks only observe, and a session carries on as usual when the daemon is down.
+The daemon works without the hooks, from Claude Code's transcripts and process files. The hooks change nothing in a session unless you interrupt, stop or message it, and it carries on as usual when the daemon is down.
+
+### Controlling sessions
+
+A session in tmux or iTerm2 is interrupted at once, with Escape, and takes a message at once when it is at its prompt. Anywhere else, and for a message in the middle of a turn, the console answers one of the session's hooks, so it takes effect at the next tool call and needs `fleet hooks install`.
+
+A key is sent only when the session's own process says it is working or at its prompt, and its screen shows no question. On a permission prompt a key could approve something, so none is ever sent there.
 
 ### Plan limits
 

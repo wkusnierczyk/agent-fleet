@@ -369,6 +369,15 @@ What was found while building, release by release. The text above is the draft a
 - **GitHub is asked with two plain requests**, a conditional one for changes and one GraphQL query for the whole, without Octokit. GitHub does not count finishing checks as a change, so while any run the whole is asked for each time.
 - **Remote Control pages can be linked to** (an open question above): the process files name them.
 
+### 0.3.0
+
+- **Keys need a fresh word from the process itself.** The last known state, as drafted, can be wrong exactly when it matters: no hook tells that a prompt was approved, or that Escape was pressed. So right before each key the process file is read, and the screen too.
+- **An interrupt waits for the session's own hook event.** Answered to a subagent's event, `continue: false` ends that subagent alone. After such a reply Claude Code sends no `Stop` event.
+- **At `PreToolUse` the reply also denies the call.** `continue: false` alone still lets it run.
+- **No exit keys.** SIGTERM closes a session cleanly wherever it runs, and it can be resumed.
+- **Git is looked for among the processes** below the session, instead of waiting for `PostToolUse`. That covers git run by scripts and needs no hooks.
+- **iTerm2 is reached through AppleScript**, not its Python API, which has to be installed and turned on.
+
 ## Sources
 
 - [Claude Code hooks reference](https://code.claude.com/docs/en/hooks)
