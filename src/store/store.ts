@@ -11,7 +11,10 @@ import type {
   SessionSummary,
   SettableStatus,
   TranscriptPosition,
+  UsageFilter,
+  UsageGroup,
   UsageSample,
+  UsageSum,
   Workspace,
 } from '../model.ts';
 import { migrations } from './migrations.ts';
@@ -38,6 +41,16 @@ const sessionColumns = {
 
 const columnEntries = Object.entries(sessionColumns) as [keyof typeof sessionColumns, string][];
 const selectSession = ['s.id', ...columnEntries.map(([key, column]) => `s.${column} AS ${key}`)].join(', ');
+
+/** The SQL for what each group sums by. */
+const usageKeys: Record<UsageGroup, string> = {
+  project: 'w.project_id',
+  session: 'u.session_id',
+  workspace: 'u.workspace',
+  agent: 'u.agent_id',
+  model: 'u.model',
+  day: "date(u.at / 1000, 'unixepoch', 'localtime')",
+};
 
 /** The console's SQLite file. The daemon is its only writer. */
 export class Store {
@@ -314,5 +327,22 @@ export class Store {
       )
       .all()
       .map((item) => ({ ...item, paths: JSON.parse(item.paths) as string[] }));
+  }
+
+  /** Sums usage by `group`, the largest output first; days in order. */
+  usage(group: UsageGroup, filter: UsageFilter = {}): UsageSum[] {
+    return this.db
+      .prepare<[Record<string, unknown>], UsageSum>(
+        `SELECT ${usageKeys[group]} AS key, count(*) AS requests,
+                sum(u.input) AS input, sum(u.output) AS output,
+                sum(u.cache_read) AS cacheRead, sum(u.cache_write) AS cacheWrite,
+                coalesce(sum(u.cost), 0) AS cost, count(u.cost) AS costedRequests
+           FROM usage_samples u LEFT JOIN workspaces w ON w.path = u.workspace
+          WHERE u.at >= @from AND u.at < @to
+            ${filter.sessionId === undefined ? '' : 'AND u.session_id = @sessionId'}
+            ${filter.projectId === undefined ? '' : 'AND w.project_id = @projectId'}
+          GROUP BY 1 ORDER BY ${group === 'day' ? '1' : 'output DESC, 1'}`,
+      )
+      .all({ from: 0, to: Number.MAX_SAFE_INTEGER, ...filter });
   }
 }
