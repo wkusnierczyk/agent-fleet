@@ -110,6 +110,9 @@ const initial: Record<SignalKind, SessionState> = {
   note: 'idle',
 };
 
+/** What is not known of a new process until the process table is read. */
+const unplaced = { pidStartedAt: null, tty: null, surface: null, pane: null } as const;
+
 /** A session first seen through `signal`, which may come in the middle of a turn. */
 export function createSession(signal: Signal): Session {
   const state = initial[signal.kind];
@@ -131,6 +134,7 @@ export function createSession(signal: Signal): Session {
     permissionMode: signal.permissionMode ?? null,
     pid: signal.pid ?? null,
     remoteUrl: signal.remoteUrl ?? null,
+    ...unplaced,
     startedAt: signal.at,
     lastActivityAt: signal.at,
     endedAt: ended ? signal.at : null,
@@ -152,6 +156,7 @@ export function applySignal(session: Session, signal: Signal): SessionPatch {
     if (value == null || value === session[key] || (outdated && session[key] !== null)) continue;
     Object.assign(patch, { [key]: value });
   }
+  if (patch.pid !== undefined) Object.assign(patch, unplaced); // resumed in another process
   if (signal.remoteUrl !== undefined && signal.remoteUrl !== session.remoteUrl)
     patch.remoteUrl = signal.remoteUrl;
   if (signal.at < session.startedAt) patch.startedAt = signal.at;

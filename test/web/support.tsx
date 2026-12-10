@@ -20,7 +20,17 @@ export const summary = (over: Partial<SessionSummary> = {}): SessionSummary => (
     waitingAgentId: null,
   },
   ...{ cwd: '/Users/me/dev/app', startCwd: null, workspace: null, branch: 'main', transcriptPath: null },
-  ...{ model: 'claude-opus-5-5', permissionMode: null, pid: 1, remoteUrl: null, startedAt: ago(60) },
+  ...{
+    model: 'claude-opus-5-5',
+    permissionMode: null,
+    pid: 1,
+    pidStartedAt: null,
+    tty: null,
+    surface: null,
+    pane: null,
+    remoteUrl: null,
+    startedAt: ago(60),
+  },
   ...{ lastActivityAt: ago(1), endedAt: null, endReason: null, projectId: null, tokens },
   ...over,
 });

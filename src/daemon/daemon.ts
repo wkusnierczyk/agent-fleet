@@ -3,6 +3,8 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { readConfig } from '../config.ts';
+import { ProcessTable } from '../control/process-table.ts';
+import { type Run, run } from '../control/run.ts';
 import { Correlator } from '../core/correlator.ts';
 import { Limits } from '../core/limits.ts';
 import { type TrackerProvider, WorkPoller } from '../core/work.ts';
@@ -21,6 +23,9 @@ import { WorkQueue } from './queue.ts';
 import { loadToken } from './token.ts';
 
 export const defaultPort = 4711;
+
+/** How often the process table is read, for sessions' terminals. */
+const tableEveryMs = 5000;
 
 /** How often the issues and pull requests are looked at. */
 const workEveryMs = 60_000;
@@ -48,6 +53,8 @@ export interface DaemonOptions {
   log?: (message: string) => void;
   /** In tests: stands in for the processing of a hook event. */
   process?: (event: HookEvent) => void;
+  /** In tests: stands in for running commands. */
+  run?: Run;
   /** In tests: stands in for the check that a process exists. */
   processExists?: (pid: number) => boolean;
 }
@@ -143,6 +150,11 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const transcripts = claudeDir
     ? new TranscriptWatcher({ store, correlator, log, root: join(claudeDir, 'projects') })
     : null;
+  const table = new ProcessTable(store, options.run ?? run);
+  let tabled: Promise<void> = table.poll();
+  const tabler = setInterval(() => {
+    tabled = tabled.then(() => table.poll()).catch((error) => log(`process table not read: ${error}`));
+  }, tableEveryMs);
   const poll = () => {
     processes?.poll();
     correlator.sweep(Date.now());
@@ -187,6 +199,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     },
     async stop() {
       clearInterval(poller);
+      clearInterval(tabler);
+      await tabled;
       clearInterval(refresher);
       clearInterval(limitsPoller);
       clearInterval(workPoller);
