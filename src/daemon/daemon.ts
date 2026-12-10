@@ -73,7 +73,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       const { sessionId, at, name, detail } = event;
       store.addEvent({ sessionId, at, name, detail });
     });
-  const app = createApp({ token, hookToken, queue, onHook: options.process ?? takeHook });
+  const app = createApp({ token, hookToken, store, queue, onHook: options.process ?? takeHook });
 
   const server = serve({ fetch: app.fetch, port, hostname: host });
   try {
