@@ -68,6 +68,7 @@ const allowed: Record<string, string[]> = {
   artifacts: ['session_id', 'kind', 'link', 'first_at', 'last_at'],
   parked_sessions: ['session_id', 'project_id', 'directory', 'parked_at'],
   accounts: ['id', 'name', 'provider', 'directory', 'plan', 'created_at'],
+  told: ['name', 'at'],
   limit_readings: ['account', 'window', 'at', 'used', 'resets_at'],
   transcripts: ['path', 'inode', 'offset', 'parser'],
   usage_samples: [

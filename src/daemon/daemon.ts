@@ -1,6 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
+import { readConfig } from '../config.ts';
 import { Dispatcher, type Driver } from '../control/dispatcher.ts';
 import { ITerm2 } from '../control/iterm2.ts';
 import { KeyDriver } from '../control/keys.ts';
@@ -21,6 +22,7 @@ import { Store } from '../store/store.ts';
 import { Accounts } from './accounts.ts';
 import { createApp } from './app.ts';
 import { Changes } from './changes.ts';
+import { type Notice, Notifier } from './notifier.ts';
 import { WorkQueue } from './queue.ts';
 import { LaunchError, type Launcher } from './routes/managed.ts';
 import { loadToken } from './token.ts';
@@ -55,6 +57,8 @@ export interface DaemonOptions {
   accounts?: readonly AccountSource[];
   /** Where issues and pull requests are asked for; nowhere when left out. */
   trackers?: readonly TrackerProvider[];
+  /** Shows a notice to the user; nothing is shown when left out. */
+  notify?: (notice: Notice) => void;
   log?: (message: string) => void;
   /** In tests: stands in for the processing of a hook event. */
   process?: (event: ProviderEvent) => void;
@@ -212,6 +216,15 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     onUsage: takeUsage,
   });
 
+  const notifier = new Notifier({
+    store,
+    config: () => readConfig(home),
+    since: Date.now(),
+    show: (notice) => {
+      if (options.notify) options.notify(notice);
+    },
+  });
+
   const server = serve({ fetch: app.fetch, port, hostname: host });
   try {
     await new Promise<void>((resolve, reject) => {
@@ -239,12 +252,20 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     correlator.sweep(Date.now());
     for (const each of replies.values()) each.sweep(Date.now());
     store.forgetResumed();
+    notifier.sessions(Date.now());
   };
   queue.add(poll);
   const poller = setInterval(() => queue.add(poll), pollEveryMs);
   accounts.start();
   void workspaces.placeAll();
-  const pollLimits = () => Promise.all(accounts.all().map(({ limits }) => limits.poll(Date.now())));
+  const pollLimits = async () => {
+    await Promise.all(accounts.all().map(({ limits }) => limits.poll(Date.now())));
+    const now = Date.now();
+    notifier.limits(
+      accounts.all().map(({ limits }) => limits.status(now)),
+      now,
+    );
+  };
   let limitsPolled = pollLimits();
   const limitsPoller = setInterval(() => {
     limitsPolled = pollLimits();

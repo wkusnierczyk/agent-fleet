@@ -254,4 +254,11 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (account, window, at)
   ) STRICT, WITHOUT ROWID;
   `,
+  // What the user was told once and is not to be told again, by a name such as 'limit:1:five_hour:498872'.
+  `
+  CREATE TABLE told (
+    name TEXT PRIMARY KEY,
+    at   INTEGER NOT NULL
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];

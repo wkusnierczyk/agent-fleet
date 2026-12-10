@@ -5,7 +5,20 @@ import { configPath } from './paths.ts';
 import { providerSettings } from './providers/settings.ts';
 
 /** The user's settings. Every one has a default, and the file holds only what was changed. */
-export const settings = { ...providerSettings } as const;
+export const settings = {
+  'notify.waiting': {
+    schema: z.boolean(),
+    default: true as boolean,
+    description: 'show a notification when a session starts to wait for you',
+  },
+  'notify.limit-percent': {
+    schema: z.number().min(0).max(100),
+    default: 80 as number,
+    description:
+      'show a notification when this much of a plan’s window is used, once per window; 0 for never',
+  },
+  ...providerSettings,
+} as const;
 
 export type SettingName = keyof typeof settings;
 export type Config = { [Name in SettingName]: z.infer<(typeof settings)[Name]['schema']> };
