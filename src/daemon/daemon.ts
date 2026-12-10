@@ -12,7 +12,13 @@ import { type Run, run } from '../control/run.ts';
 import { StopDriver } from '../control/stop.ts';
 import { Tmux } from '../control/tmux.ts';
 import { Correlator } from '../core/correlator.ts';
-import type { ManagedDriver, ProviderAdapter, ProviderEvent, Replies } from '../core/provider.ts';
+import {
+  LaunchError,
+  type ManagedDriver,
+  type ProviderAdapter,
+  type ProviderEvent,
+  type Replies,
+} from '../core/provider.ts';
 import { type TrackerProvider, WorkPoller } from '../core/work.ts';
 import { WorkspaceTracker } from '../core/workspaces.ts';
 import type { AccountSource, Session, UsageSample } from '../model.ts';
@@ -26,7 +32,7 @@ import { Changes } from './changes.ts';
 import { type Notice, Notifier } from './notifier.ts';
 import { WorkQueue } from './queue.ts';
 import { RemoteListener, type Tailnet } from './remote.ts';
-import { LaunchError, type Launcher } from './routes/managed.ts';
+import type { Launcher } from './routes/managed.ts';
 import { findTailnetAddress, inTailnet } from './tailnet.ts';
 import { loadToken } from './token.ts';
 
@@ -256,6 +262,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const endpoint: Endpoint = { url, pid: globalThis.process.pid };
   writeFileSync(endpointPath(home), `${JSON.stringify(endpoint)}\n`, { mode: 0o600 });
   log(`listening on ${url}`);
+  dispatcher.recover(); // only now is it sure that no other daemon holds what still waits
 
   const remoteListener = new RemoteListener({
     app: createApp({ ...appOptions, access: remote }),
@@ -287,7 +294,13 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   accounts.start();
   void workspaces.placeAll();
   const pollLimits = async () => {
-    await Promise.all(accounts.all().map(({ limits }) => limits.poll(Date.now())));
+    await Promise.all(
+      accounts
+        .all()
+        .map(({ limits, account }) =>
+          limits.poll(Date.now()).catch((error) => log(`limits of ${account.name} not read: ${error}`)),
+        ),
+    );
     const now = Date.now();
     notifier.limits(
       accounts.all().map(({ limits }) => limits.status(now)),

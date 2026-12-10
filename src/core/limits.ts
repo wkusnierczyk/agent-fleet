@@ -69,6 +69,8 @@ export class Limits {
     this.#latest = known[0] ?? null;
     if (!this.#latest) return;
     const { at, windows } = this.#latest.reading;
+    // The account can have been removed while its limits were on their way.
+    if (!this.#store.accounts().some(({ id }) => id === this.#account.id)) return;
     for (const { name, used, resetsAt } of windows) {
       this.#store.addLimitReading({ account: this.#account.id, window: name, at, used, resetsAt });
     }

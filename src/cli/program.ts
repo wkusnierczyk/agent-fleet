@@ -48,6 +48,8 @@ export function createProgram(): Command {
         port,
         log: (line) => console.error(line),
       });
+      // The sessions it runs would end with it, so a fault nobody foresaw is told and lived with.
+      process.on('unhandledRejection', (error) => console.error('fault:', error));
       for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         process.once(signal, () => void started.stop().then(() => process.exit(0)));
       }

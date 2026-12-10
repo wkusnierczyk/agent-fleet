@@ -22,9 +22,11 @@ export function readRateLimits(value: unknown): LimitReading | null {
   const windows = Object.entries(file).flatMap(([name, window]): LimitWindow[] => {
     const used = percent(object(window)?.used_percentage);
     const resets = object(window)?.resets_at;
-    return used === null ? [] : [{ name, used, resetsAt: typeof resets === 'number' ? resets * 1000 : null }];
+    return used === null
+      ? []
+      : [{ name, used, resetsAt: typeof resets === 'number' ? Math.round(resets * 1000) : null }];
   });
-  return windows.length > 0 ? { at: file.seen_at * 1000, windows } : null;
+  return windows.length > 0 ? { at: Math.round(file.seen_at * 1000), windows } : null;
 }
 
 /**

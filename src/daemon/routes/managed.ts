@@ -2,7 +2,7 @@ import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { ManagedDriver } from '../../core/provider.ts';
+import { LaunchError, type ManagedDriver } from '../../core/provider.ts';
 import { type LaunchRequest, launchModes } from '../../model.ts';
 import type { Store } from '../../store/store.ts';
 import { readBody, refuse } from './body.ts';
@@ -26,9 +26,6 @@ const answer = z.strictObject({
   /** The chosen answer to each question, by its text. */
   answers: z.record(z.string(), z.string().max(4000)).optional(),
 });
-
-/** A launch that cannot be done as asked; the message is for the user. */
-export class LaunchError extends Error {}
 
 /** Finds who runs a session, and has new ones run. */
 export interface Launcher {

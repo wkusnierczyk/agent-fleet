@@ -42,8 +42,11 @@ export class Dispatcher {
     this.#live = live;
     this.#managed = managed;
     this.#now = now;
-    // A reply that was waiting for a hook was lost with the daemon that held it.
-    for (const action of store.actions()) {
+  }
+
+  /** Closes what a daemon that has ended left waiting: the replies were lost with it. */
+  recover(): void {
+    for (const action of this.#store.actions()) {
       if (action.outcome === 'pending') this.#finish(action, 'failed', 'The daemon was restarted first.');
     }
   }

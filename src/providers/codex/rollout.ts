@@ -146,7 +146,7 @@ export function readRolloutLimits(lines: readonly string[]): LimitReading | null
       const window = object(limits[key]);
       const minutes = window?.window_minutes;
       if (typeof window?.used_percent !== 'number' || typeof minutes !== 'number') return [];
-      const resetsAt = typeof window.resets_at === 'number' ? window.resets_at * 1000 : null;
+      const resetsAt = typeof window.resets_at === 'number' ? Math.round(window.resets_at * 1000) : null;
       return [{ name: windowNames[minutes] ?? `${minutes}_minutes`, used: window.used_percent, resetsAt }];
     });
     if (windows.length > 0) return { at: record.at, windows };

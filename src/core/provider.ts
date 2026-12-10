@@ -85,9 +85,13 @@ export interface Replies extends Driver {
   close(now: number): void;
 }
 
+/** A launch that cannot be done as asked; the message is for the user. */
+export class LaunchError extends Error {}
+
 /** Runs sessions of the console's own. */
 export interface ManagedDriver extends Driver {
   has(sessionId: string): boolean;
+  /** Resolves to the session's id. Throws `LaunchError`. */
   launch(request: LaunchRequest): Promise<string>;
   status(sessionId: string): ManagedStatus | null;
   answer(sessionId: string, question: string, allow: boolean, answers?: Record<string, string>): boolean;

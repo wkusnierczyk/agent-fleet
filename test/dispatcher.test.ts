@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { Dispatcher, type Driver, type DriverResult } from '../src/control/dispatcher.ts';
 import { type LiveStatus, planControl } from '../src/control/plan.ts';
+import { startDaemon } from '../src/daemon/daemon.ts';
 import type { Action, Mechanism, Operation, Session } from '../src/model.ts';
 import { Store } from '../src/store/store.ts';
-import { call, testDaemon } from './support/daemon.ts';
+import { call, hook, post, temporaryDirectory, testDaemon } from './support/daemon.ts';
 import { session } from './support/sessions.ts';
 
 const asking = { state: 'waiting', waitingFor: 'permission_prompt' } as const;
@@ -217,7 +218,9 @@ describe('the dispatcher', () => {
     const { store } = setup({});
     const open = { sessionId: 's1', operation: 'interrupt', mechanism: 'hook', reason: null } as const;
     store.addAction({ ...open, outcome: 'pending', requestedAt: 1, finishedAt: null });
-    new Dispatcher({ store, live: () => null, drivers: {}, now: () => 9 });
+    const dispatcher = new Dispatcher({ store, live: () => null, drivers: {}, now: () => 9 });
+    expect(store.actions()).toMatchObject([{ outcome: 'pending' }]); // another daemon may hold it
+    dispatcher.recover();
     expect(store.actions()).toMatchObject([
       { outcome: 'failed', reason: expect.stringContaining('restarted'), finishedAt: 9 },
     ]);
@@ -247,4 +250,15 @@ test('the API wants a confirmation to stop, a text to send, and a session that e
   expect(await (await call(daemon, 'GET', '/api/sessions/s1/control')).json()).toMatchObject({
     interrupt: { refused: 'The session has ended.' },
   });
+});
+
+test('a second daemon leaves the first one’s waiting actions alone', async () => {
+  const home = temporaryDirectory();
+  const first = await testDaemon({ home });
+  await post(first, '/hooks/claude', hook('UserPromptSubmit', { cwd: null }));
+  await first.settled();
+  await call(first, 'POST', '/api/sessions/s1/control', { operation: 'interrupt' });
+  const port = Number(new URL(first.url).port);
+  await expect(startDaemon({ home, port, accounts: [] })).rejects.toThrow(/EADDRINUSE/);
+  expect(first.store.actions()).toMatchObject([{ outcome: 'pending' }]);
 });

@@ -141,6 +141,10 @@ export class GitHub implements TrackerProvider {
     return /^github\.com\/[^/]+\/[^/]+$/.test(repo);
   }
 
+  forget(repo: string): void {
+    this.#known.delete(repo);
+  }
+
   async list(repo: string, now: number): Promise<RepoWork | null> {
     const [, owner = '', name = ''] = repo.split('/');
     const token = await this.#token();

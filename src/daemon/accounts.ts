@@ -49,7 +49,7 @@ export class Accounts {
     const opened = this.#openOne(account);
     if (this.#started) {
       opened?.adapter.start();
-      void opened?.limits.poll(now);
+      opened?.limits.poll(now).catch((error) => this.#options.context.log(`limits not read: ${error}`));
     }
     return account;
   }
