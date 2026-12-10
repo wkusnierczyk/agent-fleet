@@ -1,17 +1,16 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tokenPath } from '../paths.ts';
+import { dirname } from 'node:path';
 
-/** The bearer token every request to the daemon carries; generated on first use, readable by the user alone. */
-export function loadToken(home: string): string {
-  const path = tokenPath(home);
+/** A bearer token for the daemon, kept in `path`: made on first use, readable by the user alone. */
+export function loadToken(path: string): string {
   try {
     const token = readFileSync(path, 'utf8').trim();
     if (token) return token;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
-  mkdirSync(home, { recursive: true, mode: 0o700 });
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const token = randomBytes(32).toString('base64url');
   writeFileSync(path, `${token}\n`, { mode: 0o600 });
   chmodSync(path, 0o600);

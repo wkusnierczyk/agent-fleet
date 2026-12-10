@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Correlator } from '../core/correlator.ts';
-import { databasePath, endpointPath } from '../paths.ts';
+import { databasePath, endpointPath, hookTokenPath, tokenPath } from '../paths.ts';
 import type { HookEvent } from '../providers/claude/hook-event.ts';
 import { ProcessFiles } from '../providers/claude/process-files.ts';
 import { hookSignal } from '../providers/claude/signals.ts';
@@ -37,6 +37,7 @@ export interface DaemonOptions {
 export interface Daemon {
   url: string;
   token: string;
+  hookToken: string;
   store: Store;
   /** Resolves once the events received so far are processed. */
   settled(): Promise<void>;
@@ -61,7 +62,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const { home, port = defaultPort, host = '127.0.0.1', log = () => {} } = options;
   if (!loopback.has(host)) throw new Error(`The daemon listens on loopback only, not on ${host}.`);
 
-  const token = loadToken(home);
+  const token = loadToken(tokenPath(home));
+  const hookToken = loadToken(hookTokenPath(home));
   const store = new Store(databasePath(home));
   const queue = new WorkQueue((error) => log(`event not processed: ${error}`));
   const correlator = new Correlator(store, options.processExists);
@@ -71,7 +73,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       const { sessionId, at, name, detail } = event;
       store.addEvent({ sessionId, at, name, detail });
     });
-  const app = createApp({ token, queue, onHook: options.process ?? takeHook });
+  const app = createApp({ token, hookToken, queue, onHook: options.process ?? takeHook });
 
   const server = serve({ fetch: app.fetch, port, hostname: host });
   try {
@@ -108,6 +110,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   return {
     url,
     token,
+    hookToken,
     store,
     settled: () => queue.drained(),
     async stop() {

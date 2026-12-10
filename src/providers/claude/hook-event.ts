@@ -15,7 +15,7 @@ export interface HookEvent {
   /** The event's kind: a tool's name, a notification's type, why a session started or ended, an API error. */
   detail: string | null;
   model: string | null;
-  /** The `claude` process, reported by the console's own `SessionStart` script. */
+  /** The `claude` process, reported by the console's own script. */
   pid: number | null;
 }
 
@@ -32,7 +32,7 @@ const details: Record<string, string> = {
 };
 
 /** Reads a hook event; null when it is not one. An event of an unknown name is still an event. */
-export function readHookEvent(input: unknown, at: number): HookEvent | null {
+export function readHookEvent(input: unknown, at: number, pid = 0): HookEvent | null {
   if (typeof input !== 'object' || input === null) return null;
   const event = input as Record<string, unknown>;
   const name = text(event.hook_event_name);
@@ -49,7 +49,6 @@ export function readHookEvent(input: unknown, at: number): HookEvent | null {
     agentId: text(event.agent_id),
     detail: detail ? text(event[detail]) : null,
     model: text(event.model),
-    pid:
-      Number.isSafeInteger(event.fleet_pid) && Number(event.fleet_pid) > 1 ? Number(event.fleet_pid) : null,
+    pid: Number.isSafeInteger(pid) && pid > 1 ? pid : null,
   };
 }

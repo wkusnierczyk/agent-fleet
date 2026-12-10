@@ -18,10 +18,11 @@ const block = (ms: number) => {
  */
 function timedPost(daemon: Daemon, event: unknown) {
   const code = `
-    const { parentPort, workerData: { url, token, event } } = require('node:worker_threads');
+    const { parentPort, workerData: { url, token, hookToken, event } } = require('node:worker_threads');
     const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
     (async () => {
       await (await fetch(url + '/api/health', { headers })).text();
+      headers.authorization = 'Bearer ' + hookToken;
       const start = performance.now();
       const reply = await fetch(url + '/hooks/claude', { method: 'POST', headers, body: JSON.stringify(event) });
       const body = await reply.json();
@@ -29,7 +30,7 @@ function timedPost(daemon: Daemon, event: unknown) {
     })();`;
   const worker = new Worker(code, {
     eval: true,
-    workerData: { url: daemon.url, token: daemon.token, event },
+    workerData: { url: daemon.url, token: daemon.token, hookToken: daemon.hookToken, event },
   });
   return new Promise<{ ms: number; status: number; body: unknown }>((resolve, reject) => {
     worker.once('message', resolve).once('error', reject);
@@ -59,6 +60,13 @@ describe('the hook receiver', () => {
     expect((await post(daemon, '/hooks/claude', hook('Stop'), token)).status).toBe(401);
     await daemon.settled();
     expect(seen).toEqual([]);
+  });
+
+  test('has a token of its own, good for nothing else', async () => {
+    const daemon = await testDaemon();
+    expect((await post(daemon, '/hooks/claude', hook('Stop'), daemon.token)).status).toBe(401);
+    const headers = { authorization: `Bearer ${daemon.hookToken}` };
+    expect((await fetch(`${daemon.url}/api/health`, { headers })).status).toBe(401);
   });
 
   test('takes an event it does not know, and refuses what is no event', async () => {
@@ -142,7 +150,7 @@ test('what the console keeps of an event leaves the content behind', () => {
     expect(JSON.stringify(readHookEvent(hook(name, contents), 1))).not.toContain(secret);
   }
   expect(readHookEvent(hook('CwdChanged', { old_cwd: '/a', new_cwd: '/b' }), 1)?.cwd).toBe('/b');
-  expect(readHookEvent(hook('SessionStart', { fleet_pid: 42, source: 'resume', model: 'm' }), 7)).toEqual({
+  expect(readHookEvent(hook('SessionStart', { source: 'resume', model: 'm' }), 7, 42)).toEqual({
     name: 'SessionStart',
     sessionId: 's1',
     at: 7,

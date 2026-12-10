@@ -8,6 +8,8 @@ import { authorised } from './token.ts';
 
 export interface AppOptions {
   token: string;
+  /** Lets its holder send hook events and nothing else: the agents' own settings carry it. */
+  hookToken: string;
   /** Where the work goes that a request leaves for after its reply. */
   queue: WorkQueue;
   /** Processes a hook event, after the hook has its reply. */
@@ -19,12 +21,13 @@ export interface AppOptions {
 const hostNames = new Set(['127.0.0.1', 'localhost']);
 
 /** The daemon's HTTP routes. Every one of them needs the token. */
-export function createApp({ token, queue, onHook, now = Date.now }: AppOptions) {
+export function createApp({ token, hookToken, queue, onHook, now = Date.now }: AppOptions) {
   const app = new Hono<{ Bindings: HttpBindings }>();
 
   app.use(async (c, next) => {
     if (!hostNames.has(new URL(c.req.url).hostname)) return c.json({ error: 'unknown host' }, 403);
-    if (!authorised(c.req.header('authorization'), token)) return c.json({ error: 'unauthorised' }, 401);
+    const wanted = c.req.path.startsWith('/hooks/') ? hookToken : token;
+    if (!authorised(c.req.header('authorization'), wanted)) return c.json({ error: 'unauthorised' }, 401);
     return next();
   });
 
@@ -38,7 +41,7 @@ export function createApp({ token, queue, onHook, now = Date.now }: AppOptions) 
     } catch {
       return c.json({ error: 'not JSON' }, 400);
     }
-    const event = readHookEvent(input, now());
+    const event = readHookEvent(input, now(), Number(c.req.header('x-fleet-pid')));
     if (!event) return c.json({ error: 'not a hook event' }, 400);
     c.env.outgoing.once('close', queue.hold());
     queue.add(() => onHook(event));
