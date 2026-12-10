@@ -182,7 +182,7 @@ describe('the status', () => {
 test('fleet statusline hands the limits to the daemon, and never fails', async () => {
   const [home, claudeDir] = [temporaryDirectory(), temporaryDirectory()];
   const run = (input: string, ...args: string[]) => {
-    const env = { ...process.env, AGENT_FLEET_HOME: home };
+    const env = { ...process.env, AGENT_FLEET_HOME: home, CLAUDE_CONFIG_DIR: claudeDir };
     return spawnSync('dist/cli/main.js', ['statusline', ...args], { env, input, encoding: 'utf8' });
   };
   const resets_at = Math.floor(Date.now() / 1000) + 3600;

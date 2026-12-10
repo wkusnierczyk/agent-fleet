@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { Dispatcher } from '../src/control/dispatcher.ts';
-import { HookReplies } from '../src/control/hook-replies.ts';
 import { type Keyboard, KeyDriver } from '../src/control/keys.ts';
 import type { LiveStatus } from '../src/control/plan.ts';
-import { showsQuestion } from '../src/control/screen.ts';
 import { Correlator } from '../src/core/correlator.ts';
 import type { Mechanism, Operation } from '../src/model.ts';
 import { readHookEvent } from '../src/providers/claude/hook-event.ts';
+import { HookReplies } from '../src/providers/claude/hook-replies.ts';
+import { promptText, showsQuestion } from '../src/providers/claude/screen.ts';
 import { hookSignal } from '../src/providers/claude/signals.ts';
 import { Store } from '../src/store/store.ts';
 import { hook } from './support/daemon.ts';
@@ -80,7 +80,7 @@ function setup(
   if (hooked) store.addEvent({ sessionId: 's1', at, name: 'PreToolUse', detail: null });
   const { live } = world;
   const drivers = {
-    [mechanism]: new KeyDriver(world.keyboard, live),
+    [mechanism]: new KeyDriver(world.keyboard, live, () => ({ showsQuestion, promptText })),
     ...(hooked && { hook: new HookReplies(store) }),
   };
   return new Dispatcher({ store, live, drivers });

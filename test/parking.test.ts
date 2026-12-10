@@ -31,6 +31,8 @@ function fill(store: Store): number {
   return id;
 }
 
+const resume = (id: string) => ({ env: {}, command: ['claude', '--resume', id] });
+
 function setup({ stubborn = [] as string[], tmux = 0 as number | null, gone = false } = {}) {
   const store = new Store(':memory:');
   const id = fill(store);
@@ -44,7 +46,7 @@ function setup({ stubborn = [] as string[], tmux = 0 as number | null, gone = fa
       stubborn.includes(id) ? { outcome: 'failed', reason: 'Still running.' } : { outcome: 'done' },
   };
   const dispatcher = new Dispatcher({ store, live: () => null, drivers: { signal } });
-  const parking = new Parking({ store, dispatcher, run, exists: () => !gone, now: () => 5000 });
+  const parking = new Parking({ store, dispatcher, run, resume, exists: () => !gone, now: () => 5000 });
   return {
     store,
     id,

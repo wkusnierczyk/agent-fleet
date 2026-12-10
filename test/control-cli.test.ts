@@ -39,7 +39,7 @@ test('stopping and parking want a yes; a project is parked and resumed', async (
   // Without tmux, or resuming would open a window in whichever one runs on this machine.
   const noTmux: Run = async (command, args, input) =>
     command === 'tmux' ? { code: null, out: '', err: '' } : run(command, args, input);
-  const daemon = await testDaemon({ home, run: noTmux });
+  const daemon = await testDaemon({ home, run: noTmux, claudeDir: '/no/claude' });
   const child = spawn('/bin/sleep', ['60']);
   onTestFinished(() => void child.kill('SIGKILL'));
   await fleet(home, 'projects', 'add', 'App', '/');
@@ -64,6 +64,8 @@ test('stopping and parking want a yes; a project is parked and resumed', async (
   });
   expect(child.signalCode).toBe('SIGTERM');
   expect((await fleet(home, 'projects')).out).toMatch(/App +parked/);
-  expect((await fleet(home, 'resume', 'app')).out).toMatch(/cd \/ && claude --resume abc-1/);
+  expect((await fleet(home, 'resume', 'app')).out).toMatch(
+    /cd \/ && CLAUDE_CONFIG_DIR=\/no\/claude claude --resume abc-1/,
+  );
   expect((await fleet(home, 'projects')).out).toMatch(/App +pending/);
 }, 20_000);

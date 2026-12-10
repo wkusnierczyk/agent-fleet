@@ -2,9 +2,10 @@ import { statSync } from 'node:fs';
 import { request } from 'node:http';
 import { Worker } from 'node:worker_threads';
 import { describe, expect, test } from 'vitest';
+import type { ProviderEvent } from '../src/core/provider.ts';
 import { type Daemon, readEndpoint, startDaemon } from '../src/daemon/daemon.ts';
 import { tokenPath } from '../src/paths.ts';
-import { type HookEvent, readHookEvent } from '../src/providers/claude/hook-event.ts';
+import { readHookEvent } from '../src/providers/claude/hook-event.ts';
 import { hook, post, temporaryDirectory, testDaemon } from './support/daemon.ts';
 
 const block = (ms: number) => {
@@ -55,7 +56,7 @@ describe('the hook receiver', () => {
   });
 
   test.each([null, 'wrong', ''])('refuses the token %j and processes nothing', async (token) => {
-    const seen: HookEvent[] = [];
+    const seen: ProviderEvent[] = [];
     const daemon = await testDaemon({ process: (event) => seen.push(event) });
     expect((await post(daemon, '/hooks/claude', hook('Stop'), token)).status).toBe(401);
     await daemon.settled();
@@ -70,7 +71,7 @@ describe('the hook receiver', () => {
   });
 
   test('takes an event it does not know, and refuses what is no event', async () => {
-    const seen: HookEvent[] = [];
+    const seen: ProviderEvent[] = [];
     const daemon = await testDaemon({ process: (event) => seen.push(event) });
     expect((await post(daemon, '/hooks/claude', hook('Invented'))).status).toBe(200);
     expect((await post(daemon, '/hooks/claude', { hello: 1 })).status).toBe(400);

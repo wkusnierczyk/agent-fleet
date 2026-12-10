@@ -3,10 +3,12 @@ import { accessSync, constants } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { Options, PermissionResult, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Driver, DriverResult } from '../../control/dispatcher.ts';
+import type { DriverResult } from '../../control/dispatcher.ts';
 import type { Correlator } from '../../core/correlator.ts';
+import type { ManagedDriver } from '../../core/provider.ts';
 import type { Signal } from '../../core/session-state.ts';
 import type { LaunchRequest, ManagedStatus, Operation, PendingQuestion, Session } from '../../model.ts';
+import { directoryEnv } from './directory.ts';
 
 /** The SDK's `query`, so that tests can stand in for it. */
 export type StartQuery = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query;
@@ -36,8 +38,7 @@ function cleanEnvironment(claudeDir: string | undefined): Record<string, string>
   for (const [name, value] of Object.entries(process.env)) {
     if (value !== undefined && !inherited.test(name)) env[name] = value;
   }
-  if (claudeDir !== undefined && claudeDir !== join(homedir(), '.claude')) env.CLAUDE_CONFIG_DIR = claudeDir;
-  return env;
+  return claudeDir === undefined ? env : { ...env, ...directoryEnv(claudeDir) };
 }
 
 /** What is sent to a session, as the SDK reads it: an endless list that messages are added to. */
@@ -117,7 +118,7 @@ export interface ManagedOptions {
  * files as any other; what the SDK tells comes on top. What a session asks and answers is held in
  * memory for the console's pages, and never stored.
  */
-export class ManagedSessions implements Driver {
+export class ManagedSessions implements ManagedDriver {
   readonly #correlator: Correlator;
   readonly #log: (message: string) => void;
   readonly #claudeDir: string | undefined;

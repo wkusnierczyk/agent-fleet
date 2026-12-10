@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { ManagedStatus } from '../src/model.ts';
 import { findClaude, type StartQuery } from '../src/providers/claude/managed.ts';
 import { fleet } from './support/cli.ts';
-import { call, temporaryDirectory, testDaemon } from './support/daemon.ts';
+import { call, temporaryDirectory, testDaemon, testOptions } from './support/daemon.ts';
 
 /** Stands in for the SDK: takes the messages, and says what the test tells it to. */
 class FakeQuery {
@@ -258,7 +258,7 @@ test('sessions end with the daemon', async () => {
     query = new FakeQuery(prompt, options);
     return query as unknown as Query;
   };
-  const daemon = await startDaemon({ home, port: 0, startQuery });
+  const daemon = await startDaemon(testOptions({ home, startQuery }));
   await call(daemon, 'POST', '/api/launch', { cwd: '/', prompt: 'x', permissionMode: 'default' });
   await daemon.stop();
   expect(query?.calls).toEqual(['close']);
