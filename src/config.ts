@@ -17,6 +17,17 @@ export const settings = {
     description:
       'show a notification when this much of a plan’s window is used, once per window; 0 for never',
   },
+  'remote.listen': {
+    schema: z.boolean(),
+    default: false as boolean,
+    description:
+      'also serve the console on this machine’s Tailscale address, for your phone; read-only. Open it with: fleet open --remote',
+  },
+  'remote.control': {
+    schema: z.boolean(),
+    default: false as boolean,
+    description: 'let those pages also act on sessions and change projects, and not only show them',
+  },
   ...providerSettings,
 } as const;
 

@@ -125,8 +125,13 @@ export function createProgram(): Command {
     .command('open')
     .description('open the console in the browser')
     .option('--print', 'print the link instead; it works once, for a minute')
-    .action(async ({ print }: { print?: boolean }) => {
+    .option('--remote', 'print a link for a browser on another machine of your tailnet, such as your phone')
+    .action(async ({ print, remote }: { print?: boolean; remote?: boolean }) => {
       const client = new Client(fleetHome());
+      if (remote) {
+        const { url } = await client.send<{ url: string }>('POST', '/api/login', { remote: true });
+        return console.log(`${url}\nIt works once, for a minute.`);
+      }
       const { path } = await client.send<{ path: string }>('POST', '/api/login');
       const link = client.url + path;
       if (print) return console.log(link);

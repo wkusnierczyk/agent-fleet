@@ -16,15 +16,18 @@ import type { ManagedDriver, ProviderAdapter, ProviderEvent, Replies } from '../
 import { type TrackerProvider, WorkPoller } from '../core/work.ts';
 import { WorkspaceTracker } from '../core/workspaces.ts';
 import type { AccountSource, Session, UsageSample } from '../model.ts';
-import { databasePath, endpointPath, hookTokenPath, tokenPath } from '../paths.ts';
+import { databasePath, endpointPath, hookTokenPath, remoteTokenPath, tokenPath } from '../paths.ts';
 import { allProviders } from '../providers/index.ts';
 import { Store } from '../store/store.ts';
+import { Access, RemoteAccess } from './access.ts';
 import { Accounts } from './accounts.ts';
-import { createApp } from './app.ts';
+import { type AppOptions, createApp } from './app.ts';
 import { Changes } from './changes.ts';
 import { type Notice, Notifier } from './notifier.ts';
 import { WorkQueue } from './queue.ts';
+import { RemoteListener, type Tailnet } from './remote.ts';
 import { LaunchError, type Launcher } from './routes/managed.ts';
+import { findTailnetAddress, inTailnet } from './tailnet.ts';
 import { loadToken } from './token.ts';
 
 export const defaultPort = 4711;
@@ -40,6 +43,9 @@ const limitsEveryMs = 10_000;
 
 /** How often the branch of each running session's workspace is looked at. */
 const refreshEveryMs = 30_000;
+
+/** How often it is looked whether other machines are to be served, and at which address. */
+const remoteEveryMs = 2000;
 
 /** How often the running processes are looked at. */
 const pollEveryMs = 1000;
@@ -62,6 +68,8 @@ export interface DaemonOptions {
   log?: (message: string) => void;
   /** In tests: stands in for the processing of a hook event. */
   process?: (event: ProviderEvent) => void;
+  /** In tests: stands in for Tailscale. */
+  tailnet?: Tailnet;
   /** In tests: stands in for running commands. */
   run?: Run;
   /** In tests: stands in for the check that a process exists. */
@@ -194,9 +202,13 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       return chosen.adapter.managed.launch(request);
     },
   };
-  const app = createApp({
-    token,
-    hookToken,
+  const tailnet = options.tailnet ?? { find: findTailnetAddress, includes: inTailnet };
+  const remote = new RemoteAccess(loadToken(remoteTokenPath(home)), Date.now, {
+    enabled: () => readConfig(home)['remote.listen'],
+    controls: () => readConfig(home)['remote.control'],
+    knows: tailnet.includes,
+  });
+  const appOptions: Omit<AppOptions, 'access'> = {
     store,
     accounts,
     dispatcher,
@@ -216,7 +228,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       }
     },
     onUsage: takeUsage,
-  });
+  };
+  const app = createApp({ ...appOptions, access: new Access(token, hookToken, Date.now, remote) });
 
   const notifier = new Notifier({
     store,
@@ -243,6 +256,19 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const endpoint: Endpoint = { url, pid: globalThis.process.pid };
   writeFileSync(endpointPath(home), `${JSON.stringify(endpoint)}\n`, { mode: 0o600 });
   log(`listening on ${url}`);
+
+  const remoteListener = new RemoteListener({
+    app: createApp({ ...appOptions, access: remote }),
+    access: remote,
+    port: port === 0 ? 0 : address.port,
+    wanted: () => readConfig(home)['remote.listen'],
+    tailnet,
+    log,
+  });
+  let remoteChecked = remoteListener.check();
+  const remoteChecker = setInterval(() => {
+    remoteChecked = remoteChecked.then(() => remoteListener.check());
+  }, remoteEveryMs);
 
   const table = new ProcessTable(store, commands);
   let tabled: Promise<void> = table.poll();
@@ -306,6 +332,9 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       clearInterval(poller);
       clearInterval(tabler);
       await tabled;
+      clearInterval(remoteChecker);
+      await remoteChecked;
+      await remoteListener.close();
       clearInterval(refresher);
       clearInterval(limitsPoller);
       clearInterval(workPoller);
