@@ -79,6 +79,11 @@ describe('tmux gets', () => {
     await tmux.type(inPane, '-t %1 Enter; $(reboot)');
     await tmux.type(inPane, 'two\nlines');
     await tmux.enter(inPane);
+    await tmux.reveal(inPane);
+    expect(commands.slice(-2)).toEqual([
+      ['tmux', 'select-window', '-t', '%7'],
+      ['tmux', 'select-pane', '-t', '%7'],
+    ]);
     expect(keys()).toEqual([
       ['tmux', 'send-keys', '-t', '%7', 'Escape'],
       ['tmux', 'send-keys', '-t', '%7', '-l', '--', '-t %1 Enter; $(reboot)'],

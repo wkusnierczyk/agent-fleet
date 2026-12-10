@@ -116,8 +116,17 @@ export function SessionControls({ session }: { session: SessionSummary }) {
 }
 
 /** Parks a project, and takes it up again. */
-export function ParkControls({ project, onChange }: { project: ProjectCard; onChange: () => void }) {
-  const [sure, setSure] = useState(false);
+export function ParkControls({
+  project,
+  asked = false,
+  onChange,
+}: {
+  project: ProjectCard;
+  /** Opens at the question whether the user is sure. */
+  asked?: boolean;
+  onChange: () => void;
+}) {
+  const [sure, setSure] = useState(asked);
   const [busy, setBusy] = useState(false);
   const [parked, setParked] = useState<ParkResult | null>(null);
   const [resumed, setResumed] = useState<ResumeResult[] | null>(null);

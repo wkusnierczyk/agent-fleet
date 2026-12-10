@@ -46,6 +46,7 @@ class World {
   };
 
   readonly keyboard: Keyboard = {
+    reveal: async () => {},
     screen: async () => {
       this.onLook(this.looks++);
       return screens[this.shown];

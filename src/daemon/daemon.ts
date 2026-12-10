@@ -165,6 +165,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     send: async (operation, session, ...rest) =>
       (await find(session)?.send(operation, session, ...rest)) ?? { outcome: 'failed' },
   });
+  const keyboards = { tmux: new Tmux(commands), iterm2: new ITerm2(commands) };
   const dispatcher = new Dispatcher({
     store,
     live,
@@ -172,8 +173,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     drivers: {
       sdk: through(({ id }) => managerOf(id)),
       hook: through(({ provider }) => replies.get(provider)),
-      tmux: new KeyDriver(new Tmux(commands), live, screenOf),
-      iterm2: new KeyDriver(new ITerm2(commands), live, screenOf),
+      tmux: new KeyDriver(keyboards.tmux, live, screenOf),
+      iterm2: new KeyDriver(keyboards.iterm2, live, screenOf),
       signal: new StopDriver({ run: commands }),
     },
   });
@@ -200,6 +201,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     accounts,
     dispatcher,
     parking,
+    keyboards,
     launcher,
     changes,
     queue,

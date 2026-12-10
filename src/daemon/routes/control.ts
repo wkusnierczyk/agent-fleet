@@ -1,10 +1,14 @@
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { Dispatcher } from '../../control/dispatcher.ts';
+import { type Keyboard, KeysError } from '../../control/keys.ts';
 import type { Parking } from '../../control/parking.ts';
-import { operations } from '../../model.ts';
+import { operations, type Surface } from '../../model.ts';
 import type { Store } from '../../store/store.ts';
 import { idOf, readBody, refuse } from './body.ts';
+
+/** How to reach the terminals of each kind; none for a kind that cannot be reached. */
+export type Keyboards = Partial<Record<Surface, Keyboard>>;
 
 const request = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('interrupt') }),
@@ -17,7 +21,12 @@ const request = z.discriminatedUnion('operation', [
 ]);
 
 /** What can be done to a session, doing it, and the log of what was done. */
-export function controlRoutes(store: Store, dispatcher: Dispatcher, parking: Parking): Hono {
+export function controlRoutes(
+  store: Store,
+  dispatcher: Dispatcher,
+  parking: Parking,
+  keyboards: Keyboards,
+): Hono {
   const app = new Hono();
 
   app.get('/sessions/:session/control', (c) => {
@@ -33,6 +42,21 @@ export function controlRoutes(store: Store, dispatcher: Dispatcher, parking: Par
     const action = await dispatcher.send(body.operation, c.req.param('session'), text);
     if (!action) throw refuse(404, 'no such session');
     return c.json(action);
+  });
+
+  app.post('/sessions/:session/reveal', async (c) => {
+    const session = store.session(c.req.param('session'));
+    if (!session) throw refuse(404, 'no such session');
+    const keyboard = session.surface === null ? undefined : keyboards[session.surface];
+    if (!keyboard || session.state === 'ended')
+      throw refuse(409, 'its terminal cannot be brought up from here');
+    try {
+      await keyboard.reveal(session);
+    } catch (error) {
+      if (error instanceof KeysError) throw refuse(409, error.message);
+      throw error;
+    }
+    return c.body(null, 204);
   });
 
   const project = (c: Context) => {

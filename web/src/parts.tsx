@@ -34,13 +34,21 @@ export function Ago({ at, now }: { at: number; now: number }) {
   );
 }
 
-export function External({ href, children }: { href: string; children: ReactNode }) {
+export function External({ href, item, children }: { href: string; item?: string; children: ReactNode }) {
+  const marks = item ? { 'data-item': true, 'data-session': item } : {};
   return (
-    <a href={href} target="_blank" rel="noreferrer noopener">
+    <a {...marks} href={href} target="_blank" rel="noreferrer noopener">
       {children}
     </a>
   );
 }
+
+/** Whether the console can bring a session's terminal to the front. */
+export const canReveal = ({ surface, state }: Pick<Session, 'surface' | 'state'>): boolean =>
+  state !== 'ended' && (surface === 'iterm2' || surface === 'tmux');
+
+export const revealLabel = ({ surface }: Pick<Session, 'surface'>): string =>
+  surface === 'tmux' ? 'Show in tmux' : 'Show in iTerm2';
 
 export const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;
