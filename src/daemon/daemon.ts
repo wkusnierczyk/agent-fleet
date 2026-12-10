@@ -20,6 +20,7 @@ import type { UsageSample } from '../model.ts';
 import { databasePath, endpointPath, hookTokenPath, rateLimitsPath, tokenPath } from '../paths.ts';
 import type { HookEvent } from '../providers/claude/hook-event.ts';
 import { EndpointLimits, StatusLineLimits } from '../providers/claude/limits.ts';
+import { ManagedSessions, type StartQuery } from '../providers/claude/managed.ts';
 import { ProcessFiles } from '../providers/claude/process-files.ts';
 import { hookSignal } from '../providers/claude/signals.ts';
 import { TranscriptWatcher } from '../providers/claude/transcript-watcher.ts';
@@ -60,6 +61,8 @@ export interface DaemonOptions {
   log?: (message: string) => void;
   /** In tests: stands in for the processing of a hook event. */
   process?: (event: HookEvent) => void;
+  /** In tests: stands in for the Agent SDK. */
+  startQuery?: StartQuery;
   /** In tests: stands in for running commands. */
   run?: Run;
   /** In tests: stands in for the check that a process exists. */
@@ -137,13 +140,22 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const processes = claudeDir
     ? new ProcessFiles(join(claudeDir, 'sessions'), correlator, options.processExists)
     : null;
+  const managed = new ManagedSessions({
+    correlator,
+    log,
+    claudeDir,
+    ...(options.startQuery && { start: options.startQuery }),
+  });
+  correlator.isRunning = managed.has;
   const replies = new HookReplies(store);
   const live = (id: string) => processes?.live(id) ?? null;
   const commands = options.run ?? run;
   const dispatcher = new Dispatcher({
     store,
     live,
+    managed: managed.has,
     drivers: {
+      sdk: managed,
       hook: replies,
       tmux: new KeyDriver(new Tmux(commands), live),
       iterm2: new KeyDriver(new ITerm2(commands), live),
@@ -159,6 +171,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     limits,
     dispatcher,
     parking,
+    managed,
     changes,
     queue,
     onHook,
@@ -259,6 +272,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
       });
       await queue.drained();
       replies.close(Date.now());
+      await managed.stop();
       await dispatcher.settled();
       await workspaces.stop();
       if (readEndpoint(home)?.url === url) rmSync(endpointPath(home), { force: true });

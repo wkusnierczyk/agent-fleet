@@ -18,6 +18,8 @@ export interface DispatcherOptions {
   drivers: Partial<Record<Mechanism, Driver>>;
   /** Asks the session's process what it is doing at this moment. */
   live: (sessionId: string) => LiveStatus | null;
+  /** Whether the console runs a session itself. */
+  managed?: (sessionId: string) => boolean;
   now?: () => number;
 }
 
@@ -29,14 +31,16 @@ export class Dispatcher {
   readonly #store: Store;
   readonly #drivers: Partial<Record<Mechanism, Driver>>;
   readonly #live: (sessionId: string) => LiveStatus | null;
+  readonly #managed: (sessionId: string) => boolean;
   readonly #now: () => number;
   /** The last thing asked of each session; the next waits for it. */
   readonly #queues = new Map<string, Promise<unknown>>();
 
-  constructor({ store, drivers, live, now = Date.now }: DispatcherOptions) {
+  constructor({ store, drivers, live, managed = () => false, now = Date.now }: DispatcherOptions) {
     this.#store = store;
     this.#drivers = drivers;
     this.#live = live;
+    this.#managed = managed;
     this.#now = now;
     // A reply that was waiting for a hook was lost with the daemon that held it.
     for (const action of store.actions()) {
@@ -51,7 +55,7 @@ export class Dispatcher {
     const session = this.#store.session(sessionId);
     if (!session) return undefined;
     const hooked = this.#drivers.hook !== undefined && this.#store.hasHooks(sessionId);
-    const plan = planControl(operation, session, { live, hooked });
+    const plan = planControl(operation, session, { live, hooked, managed: this.#managed(sessionId) });
     if ('refused' in plan) return plan;
     const mechanisms = plan.mechanisms.filter((mechanism) => this.#drivers[mechanism]);
     return mechanisms.length > 0 ? { mechanisms } : { refused: 'This version has no way to do that.' };

@@ -28,6 +28,7 @@ export const summary = (over: Partial<SessionSummary> = {}): SessionSummary => (
     tty: null,
     surface: null,
     pane: null,
+    managed: false,
     remoteUrl: null,
     startedAt: ago(60),
   },

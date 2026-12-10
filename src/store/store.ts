@@ -49,6 +49,7 @@ const sessionColumns = {
   tty: 'tty',
   surface: 'surface',
   pane: 'pane',
+  managed: 'managed',
   startedAt: 'started_at',
   lastActivityAt: 'last_activity_at',
   endedAt: 'ended_at',
@@ -128,15 +129,18 @@ export class Store {
   }
 
   session(id: string): Session | undefined {
-    return this.db
+    const row = this.db
       .prepare<[string], Session>(`SELECT ${selectSession} FROM sessions s WHERE s.id = ?`)
       .get(id);
+    return row && { ...row, managed: Boolean(row.managed) };
   }
 
   insertSession(session: Session): void {
     const columns = columnEntries.map(([, column]) => column).join(', ');
     const values = columnEntries.map(([key]) => `@${key}`).join(', ');
-    this.db.prepare(`INSERT INTO sessions (id, ${columns}) VALUES (@id, ${values})`).run(session);
+    this.db
+      .prepare(`INSERT INTO sessions (id, ${columns}) VALUES (@id, ${values})`)
+      .run({ ...session, managed: Number(session.managed) });
     this.#changed('sessions');
   }
 
@@ -144,7 +148,9 @@ export class Store {
     const set = columnEntries.filter(([key]) => patch[key] !== undefined);
     if (set.length === 0) return;
     const assignments = set.map(([key, column]) => `${column} = @${key}`).join(', ');
-    this.db.prepare(`UPDATE sessions SET ${assignments} WHERE id = @id`).run(patch);
+    this.db
+      .prepare(`UPDATE sessions SET ${assignments} WHERE id = @id`)
+      .run({ ...patch, managed: Number(patch.managed ?? false) });
     this.#changed('sessions');
   }
 
@@ -172,6 +178,7 @@ export class Store {
       .all();
     return rows.map(({ input, output, cacheRead, cacheWrite, ...session }) => ({
       ...session,
+      managed: Boolean(session.managed),
       tokens: { input, output, cacheRead, cacheWrite },
     }));
   }

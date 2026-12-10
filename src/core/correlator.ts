@@ -29,6 +29,9 @@ export class Correlator {
     this.#exists = exists;
   }
 
+  /** Whether a session is known to run, whatever else is known of it. */
+  isRunning: (sessionId: string) => boolean = () => false;
+
   /** Called with each session a signal was about. */
   onSession: (session: Session) => void = () => {};
 
@@ -55,7 +58,7 @@ export class Correlator {
   sweep(now: number): void {
     for (const { id, pid, lastActivityAt } of this.#store.sessions()) {
       const gone = pid === null ? now - lastActivityAt > this.silentMs : !this.#exists(pid);
-      if (!gone) continue;
+      if (!gone || this.isRunning(id)) continue;
       const at = pid === null ? lastActivityAt : now;
       this.#store.updateSession({
         id,

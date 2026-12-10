@@ -8,6 +8,7 @@ import type { Parking } from '../control/parking.ts';
 import type { Limits } from '../core/limits.ts';
 import type { UsageSample } from '../model.ts';
 import { type HookEvent, readHookEvent } from '../providers/claude/hook-event.ts';
+import type { ManagedSessions } from '../providers/claude/managed.ts';
 import { readApiRequests } from '../providers/claude/telemetry.ts';
 import type { Store } from '../store/store.ts';
 import { version } from '../version.ts';
@@ -16,6 +17,7 @@ import type { Changes } from './changes.ts';
 import type { WorkQueue } from './queue.ts';
 import { controlRoutes } from './routes/control.ts';
 import { eventRoutes } from './routes/events.ts';
+import { managedRoutes } from './routes/managed.ts';
 import { projectRoutes } from './routes/projects.ts';
 import { sessionRoutes } from './routes/sessions.ts';
 import { usageRoutes } from './routes/usage.ts';
@@ -28,6 +30,7 @@ export interface AppOptions {
   limits: Limits;
   dispatcher: Dispatcher;
   parking: Parking;
+  managed: ManagedSessions;
   changes: Changes;
   /** Where the work goes that a request leaves for after its reply. */
   queue: WorkQueue;
@@ -63,6 +66,7 @@ export function createApp({
   limits,
   dispatcher,
   parking,
+  managed,
   changes,
   queue,
   onHook,
@@ -88,6 +92,7 @@ export function createApp({
 
   app.route('/api', sessionRoutes(store));
   app.route('/api', controlRoutes(store, dispatcher, parking));
+  app.route('/api', managedRoutes(store, managed));
   app.route('/api', usageRoutes(store, now));
 
   app.get('/api/limits', (c) => c.json([limits.status(now())]));

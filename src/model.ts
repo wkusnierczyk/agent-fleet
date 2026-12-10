@@ -34,6 +34,8 @@ export interface Session {
   surface: Surface | null;
   /** Its tmux pane, such as `%3`. */
   pane: string | null;
+  /** Whether the console started it. */
+  managed: boolean;
   /** Its Remote Control page, while that is on. */
   remoteUrl: string | null;
   startedAt: number;
@@ -319,8 +321,8 @@ export const operations = ['interrupt', 'stop', 'message'] as const;
 /** What can be asked of a session: to end its turn, to end altogether, or to take a message. */
 export type Operation = (typeof operations)[number];
 
-/** How it is done: in the reply to a hook, with keys in its terminal, or with a signal to its process. */
-export type Mechanism = 'hook' | 'tmux' | 'iterm2' | 'signal';
+/** How it is done: in the reply to a hook, with keys in its terminal, with a signal to its process, or, for one the console started, through the SDK. */
+export type Mechanism = 'hook' | 'tmux' | 'iterm2' | 'signal' | 'sdk';
 
 /** What would be done, the first way first, or why nothing can be. */
 export type ControlPlan = { mechanisms: Mechanism[] } | { refused: string };
@@ -359,4 +361,38 @@ export interface ResumeResult {
   /** What starts it by hand. Null when its directory is not there any more. */
   command: string | null;
   reason: string | null;
+}
+
+/** How much a session may do without asking. Never all of it: the mode that asks for nothing is not offered. */
+export const launchModes = ['default', 'acceptEdits', 'plan', 'auto'] as const;
+export type LaunchMode = (typeof launchModes)[number];
+
+export interface LaunchRequest {
+  cwd: string;
+  prompt: string;
+  model?: string | undefined;
+  permissionMode: LaunchMode;
+  /** The id of an ended session to go on with. */
+  resume?: string | undefined;
+}
+
+/** What a managed session asks and waits for. */
+export interface PendingQuestion {
+  id: string;
+  tool: string;
+  /** Claude Code's own wording of the question, when it gives one. */
+  title: string | null;
+  /** Set when a subagent asks. */
+  agentId: string | null;
+  /** What the tool is about to do. */
+  detail: string;
+  /** For a question with answers to choose from. */
+  choices: { question: string; options: string[]; several: boolean }[];
+  askedAt: number;
+}
+
+/** What a managed session shows. Held in memory only. */
+export interface ManagedStatus {
+  lastReply: string | null;
+  questions: PendingQuestion[];
 }

@@ -9,6 +9,8 @@ export interface Handles {
   live: LiveStatus | null;
   /** Whether the session's hooks report to the daemon, so that a reply can reach it. */
   hooked: boolean;
+  /** Whether the console runs the session itself. */
+  managed: boolean;
 }
 
 const question =
@@ -22,8 +24,17 @@ const unreachable = 'It can be reached neither through its hooks nor through its
  * for a session whose own process says, at this very moment, that it is busy (for Escape) or at its
  * prompt (for a message). Neither the stored state nor the absence of a question is enough.
  */
-export function planControl(operation: Operation, session: Session, { live, hooked }: Handles): ControlPlan {
+export function planControl(
+  operation: Operation,
+  session: Session,
+  { live, hooked, managed }: Handles,
+): ControlPlan {
   if (session.state === 'ended') return { refused: 'The session has ended.' };
+  if (managed) {
+    const resting = session.state === 'idle' || session.waitingFor === idlePrompt;
+    if (operation === 'interrupt' && resting) return { refused: 'It is not working.' };
+    return { mechanisms: ['sdk'] };
+  }
   const asking = isAsking(session) || live === 'waiting';
   const keys: Mechanism[] =
     session.surface === 'tmux' || session.surface === 'iterm2' ? [session.surface] : [];
