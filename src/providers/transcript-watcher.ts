@@ -26,13 +26,13 @@ export interface TranscriptEntry {
 export interface TranscriptReader<Context> {
   /** Raised when the reader takes more from a line than before: every transcript is then read again. */
   readonly version: number;
-  /** `path` is relative to the directory that is followed. Null for a file that is no transcript. */
-  ownerOf(path: string): TranscriptOwner | null;
   /**
    * What has to be known of a file before its lines make sense. Asked for once per file and run;
    * undefined while the file does not tell yet, and it is then looked at again later.
    */
   contextOf(path: string): Promise<Context | undefined>;
+  /** `path` is relative to the directory that is followed. Null for a file that is no transcript. */
+  ownerOf(path: string, context: Context): TranscriptOwner | null;
   readLine(line: string, owner: TranscriptOwner, context: Context): TranscriptEntry | null;
 }
 
@@ -150,13 +150,13 @@ export class TranscriptWatcher<Context> {
 
   async #readFile(path: string): Promise<void> {
     const { store, correlator, root, reader } = this.#options;
-    const owner = reader.ownerOf(relative(root, path));
-    if (!owner) return;
     const info = await stat(path).catch(() => null);
     if (!info) return;
     const context = this.#contexts.get(path) ?? (await reader.contextOf(path));
     if (context === undefined) return;
     this.#contexts.set(path, context);
+    const owner = reader.ownerOf(relative(root, path), context);
+    if (!owner) return;
     const known = store.transcriptPosition(path);
     await tailLines(path, known?.parser === reader.version ? known : null, (lines, position) => {
       store.transaction(() => {
