@@ -14,7 +14,7 @@ const hostNames = new Set(['127.0.0.1', 'localhost', '[::1]']);
 /**
  * Who may call the daemon.
  *
- * - Hooks, with the hook token, and only on `/hooks/`.
+ * - Agents, with the hook token: only to send hook events and telemetry.
  * - The command, with the API token.
  * - The browser, with a cookie. `fleet open` gets a code that works once and for a minute, and opens
  *   `/login?code=…`, which trades it for the cookie; the token itself never shows in a URL or in the
@@ -42,7 +42,7 @@ export class Access {
     if (!hostNames.has(url.hostname)) return c.json({ error: 'unknown host' }, 403);
     const path = c.req.path;
     const header = c.req.header('authorization');
-    if (path.startsWith('/hooks/')) {
+    if (path.startsWith('/hooks/') || path.startsWith('/otlp/')) {
       return authorised(header, this.#hookToken) ? next() : c.json({ error: 'unauthorised' }, 401);
     }
     if (!path.startsWith('/api/')) return next(); // the pages, which hold no data

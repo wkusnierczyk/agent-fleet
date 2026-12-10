@@ -53,6 +53,7 @@ describe('a line', () => {
       output: 5,
       cacheRead: 30,
       cacheWrite: 20,
+      cost: null,
     });
     expect(read(assistant(t(1), { model: '<synthetic>' }))).toMatchObject({
       usage: null,

@@ -1,7 +1,9 @@
 import type { HttpBindings } from '@hono/node-server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import type { UsageSample } from '../model.ts';
 import { type HookEvent, readHookEvent } from '../providers/claude/hook-event.ts';
+import { readApiRequests } from '../providers/claude/telemetry.ts';
 import type { Store } from '../store/store.ts';
 import { version } from '../version.ts';
 import { Access } from './access.ts';
@@ -20,11 +22,24 @@ export interface AppOptions {
   queue: WorkQueue;
   /** Processes a hook event, after the hook has its reply. */
   onHook: (event: HookEvent) => void;
+  onUsage: (samples: UsageSample[]) => void;
   now?: () => number;
 }
 
+/** A hook event carries whole tool results. */
+const maxBody = 64 * 1024 * 1024;
+
 /** The daemon's HTTP routes. `Access` says who may call which. */
-export function createApp({ token, hookToken, store, changes, queue, onHook, now = Date.now }: AppOptions) {
+export function createApp({
+  token,
+  hookToken,
+  store,
+  changes,
+  queue,
+  onHook,
+  onUsage,
+  now = Date.now,
+}: AppOptions) {
   const app = new Hono<{ Bindings: HttpBindings }>();
 
   const access = new Access(token, hookToken, now);
@@ -39,7 +54,7 @@ export function createApp({ token, hookToken, store, changes, queue, onHook, now
   app.route('/api', projectRoutes(store, now));
 
   // An empty object is a hook reply that changes nothing.
-  app.post('/hooks/claude', bodyLimit({ maxSize: 64 * 1024 * 1024 }), async (c) => {
+  app.post('/hooks/claude', bodyLimit({ maxSize: maxBody }), async (c) => {
     let input: unknown;
     try {
       input = await c.req.json();
@@ -50,6 +65,13 @@ export function createApp({ token, hookToken, store, changes, queue, onHook, now
     if (!event) return c.json({ error: 'not a hook event' }, 400);
     c.env.outgoing.once('close', queue.hold());
     queue.add(() => onHook(event));
+    return c.json({});
+  });
+
+  // Telemetry, as OTLP over HTTP in JSON. An empty object says that everything was taken.
+  app.post('/otlp/v1/logs', bodyLimit({ maxSize: maxBody }), async (c) => {
+    const samples = readApiRequests(await c.req.json().catch(() => null));
+    if (samples.length > 0) queue.add(() => onUsage(samples));
     return c.json({});
   });
 

@@ -50,6 +50,7 @@ const allowed: Record<string, string[]> = {
     'cache_read',
     'cache_write',
     'workspace',
+    'cost',
   ],
 };
 

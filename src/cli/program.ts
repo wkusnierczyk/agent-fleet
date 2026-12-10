@@ -29,15 +29,17 @@ interface HooksOptions {
   claudeDir: string;
   port: number;
   dryRun?: boolean;
+  telemetry?: boolean;
 }
 
-function hooksTarget({ claudeDir, port }: HooksOptions): HooksTarget {
+function hooksTarget({ claudeDir, port, telemetry }: HooksOptions): HooksTarget {
   const home = fleetHome();
   return {
     home,
     claudeDir,
     url: `http://127.0.0.1:${port}`,
     hookToken: loadToken(hookTokenPath(home)),
+    telemetry,
   };
 }
 
@@ -58,6 +60,11 @@ function hooksCommand(): Command {
       .option('--claude-dir <path>', 'the Claude config directory', claudeConfigDir())
       .option('-p, --port <port>', 'the daemon’s port', portNumber, defaultPort);
   add('install', `add them to the user-level settings (${hookEvents.length} events; nothing else is changed)`)
+    .option(
+      '--telemetry',
+      'also have Claude Code send its usage events, which carry the cost of each request',
+    )
+    .option('--no-telemetry', 'stop sending them')
     .option('--dry-run', 'print the settings as they would be, and write nothing')
     .action((options: HooksOptions) => {
       const dryRun = options.dryRun ?? false;

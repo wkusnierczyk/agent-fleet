@@ -67,6 +67,7 @@ function usageOf(record: Json, message: Json, owner: TranscriptOwner, at: number
     output: count(usage.output_tokens),
     cacheRead: count(usage.cache_read_input_tokens),
     cacheWrite: count(usage.cache_creation_input_tokens),
+    cost: null,
   };
 }
 

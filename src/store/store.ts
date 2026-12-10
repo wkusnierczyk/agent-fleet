@@ -150,8 +150,8 @@ export class Store {
     this.#changed('usage');
     this.db
       .prepare(
-        `INSERT INTO usage_samples (session_id, request_id, at, model, agent_id, input, output, cache_read, cache_write, workspace)
-         VALUES (@sessionId, @requestId, @at, @model, @agentId, @input, @output, @cacheRead, @cacheWrite,
+        `INSERT INTO usage_samples (session_id, request_id, at, model, agent_id, input, output, cache_read, cache_write, cost, workspace)
+         VALUES (@sessionId, @requestId, @at, @model, @agentId, @input, @output, @cacheRead, @cacheWrite, @cost,
                  (SELECT workspace FROM sessions WHERE id = @sessionId))
          ON CONFLICT (request_id) DO UPDATE SET
            at = min(at, excluded.at),
@@ -160,7 +160,8 @@ export class Store {
            input = max(input, excluded.input),
            output = max(output, excluded.output),
            cache_read = max(cache_read, excluded.cache_read),
-           cache_write = max(cache_write, excluded.cache_write)`,
+           cache_write = max(cache_write, excluded.cache_write),
+           cost = coalesce(excluded.cost, cost)`,
       )
       .run(sample);
   }
