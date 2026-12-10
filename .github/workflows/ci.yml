@@ -48,7 +48,11 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      # Keys are sent to a real tmux pane in the tests; without tmux those are skipped.
+      - run: sudo apt-get install --yes --no-install-recommends tmux
       - run: npm run check
+        env:
+          WANT_TMUX: "1"
 
   # Slow to start, and dear in a private repository: after a merge, not on each pull request.
   macos:
