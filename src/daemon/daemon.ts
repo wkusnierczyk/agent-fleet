@@ -5,6 +5,7 @@ import { serve } from '@hono/node-server';
 import { readConfig } from '../config.ts';
 import { Dispatcher } from '../control/dispatcher.ts';
 import { HookReplies } from '../control/hook-replies.ts';
+import { ITerm2 } from '../control/iterm2.ts';
 import { KeyDriver } from '../control/keys.ts';
 import { ProcessTable } from '../control/process-table.ts';
 import { type Run, run } from '../control/run.ts';
@@ -140,7 +141,11 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const dispatcher = new Dispatcher({
     store,
     live,
-    drivers: { hook: replies, tmux: new KeyDriver(new Tmux(commands), live) },
+    drivers: {
+      hook: replies,
+      tmux: new KeyDriver(new Tmux(commands), live),
+      iterm2: new KeyDriver(new ITerm2(commands), live),
+    },
   });
   const onHook = options.process ?? takeHook;
   const app = createApp({
