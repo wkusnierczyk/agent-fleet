@@ -226,4 +226,7 @@ export const migrations: readonly string[] = [
     parked_at  INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID;
   `,
+  `
+  ALTER TABLE sessions ADD COLUMN managed INTEGER NOT NULL DEFAULT 0 CHECK (managed IN (0, 1));
+  `,
 ];

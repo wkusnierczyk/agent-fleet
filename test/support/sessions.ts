@@ -20,6 +20,7 @@ export const session = (over: Partial<Session> = {}): Session => ({
   tty: null,
   surface: null,
   pane: null,
+  managed: false,
   startedAt: 1000,
   lastActivityAt: 1000,
   endedAt: null,

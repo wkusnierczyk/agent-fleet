@@ -113,7 +113,7 @@ describe('the plan', () => {
     ['asking', 'stop', { ...asking, pid: 7 }, 'waiting', true, ['signal']],
     ['with no process known', 'stop', { state: 'working' }, null, true, /not known/],
   ])('for a session %s: %s', (_, operation, over, live, hooked, expected) => {
-    const plan = planControl(operation, session(over), { live, hooked });
+    const plan = planControl(operation, session(over), { live, hooked, managed: false });
     if (expected instanceof RegExp) expect(plan).toEqual({ refused: expect.stringMatching(expected) });
     else expect(plan).toEqual({ mechanisms: expected });
   });

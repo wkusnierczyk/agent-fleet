@@ -36,6 +36,8 @@ export interface Signal {
   pid?: number | null;
   /** Null says that there is none, and left out that nothing is known. */
   remoteUrl?: string | null;
+  /** Set when the console itself runs the session. */
+  managed?: boolean;
 }
 
 /** A wait for the next prompt. Every other wait is a question on screen, where a keystroke is an answer. */
@@ -135,6 +137,7 @@ export function createSession(signal: Signal): Session {
     pid: signal.pid ?? null,
     remoteUrl: signal.remoteUrl ?? null,
     ...unplaced,
+    managed: signal.managed ?? false,
     startedAt: signal.at,
     lastActivityAt: signal.at,
     endedAt: ended ? signal.at : null,
@@ -157,6 +160,7 @@ export function applySignal(session: Session, signal: Signal): SessionPatch {
     Object.assign(patch, { [key]: value });
   }
   if (patch.pid !== undefined) Object.assign(patch, unplaced); // resumed in another process
+  if (signal.managed !== undefined && signal.managed !== session.managed) patch.managed = signal.managed;
   if (signal.remoteUrl !== undefined && signal.remoteUrl !== session.remoteUrl)
     patch.remoteUrl = signal.remoteUrl;
   if (signal.at < session.startedAt) patch.startedAt = signal.at;

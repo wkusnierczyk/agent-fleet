@@ -41,6 +41,7 @@ const ways: Record<Mechanism, string> = {
   tmux: 'now, with keys in its tmux pane',
   iterm2: 'now, with keys in its iTerm2 tab',
   signal: 'now, with a signal to its process',
+  sdk: 'now',
 };
 
 /** How an operation would be done, as the end of a sentence; the reason when it is refused. */
@@ -64,6 +65,7 @@ const through: Record<Mechanism, string> = {
   tmux: 'tmux',
   iterm2: 'iTerm2',
   signal: 'a signal',
+  sdk: 'the console',
 };
 
 /** What became of an action, in a sentence. */

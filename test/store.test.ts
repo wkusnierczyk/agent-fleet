@@ -38,6 +38,7 @@ const allowed: Record<string, string[]> = {
     'tty',
     'surface',
     'pane',
+    'managed',
   ],
   projects: ['id', 'name', 'status', 'notes', 'created_at', 'issue_label', 'issue_milestone', 'parked_from'], // the notes are the user's own, typed in the console
   tracked_repos: ['repo', 'checked_at', 'error', 'open_issues', 'open_prs', 'closed_issues', 'merged_prs'],
