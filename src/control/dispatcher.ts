@@ -3,7 +3,8 @@ import type { Store } from '../store/store.ts';
 import { type LiveStatus, planControl } from './plan.ts';
 
 export interface DriverResult {
-  outcome: 'done' | 'pending' | 'failed';
+  /** `next` did its part, and leaves the rest to the next way. `pending` is finished by the driver. */
+  outcome: 'done' | 'pending' | 'failed' | 'next';
   reason?: string;
 }
 
